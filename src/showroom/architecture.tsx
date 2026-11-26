@@ -266,6 +266,8 @@ function Furnishings({ mats }: { mats: RoomMaterials }) {
       <GarmentModel type="cap" color="#9e8b74" height={.145} graphic="mark" textile={mats.cloth} />
     </group>
 
+    <Contact at={[3.08, .006, 1.0]} size={[.85, .85]} opacity={.42} />
+
     <Contact at={[-4.20, .007, 3.49]} size={[1.91, 1.85]} />
     <Fixture type="chair" at={[-4.20, 0, 3.49]} size={[.94, 1.07, 1.05]} yaw={1.02} />
     <Contact at={[-4.73, .007, -4.54]} size={[1.88, 1.22]} />

@@ -2,7 +2,7 @@ export const brand = { name: 'VOID FORM', mark: 'VF', drop: 'DROP 01', collectio
 
 export type Point = [number, number, number]
 export type Area = 'overview' | 'tees' | 'hoodies' | 'featured' | 'accessories'
-export type Garment = 'tee' | 'hoodie' | 'jacket' | 'cap' | 'bag'
+export type Garment = 'tee' | 'hoodie' | 'jacket' | 'cap' | 'bag' | 'pants'
 export type Colorway = { name: string; hex: string }
 export type Pose = { position: Point; target: Point; fov: number }
 export type Product = {
@@ -17,7 +17,7 @@ export type Product = {
   position: Point
   rotation: number
   height: number
-  graphic: 'signal' | 'offset' | 'wordmark' | 'archive' | 'label' | 'mark'
+  graphic?: 'signal' | 'offset' | 'wordmark' | 'archive' | 'label' | 'mark'
   camera: Point
   image: string
 }
@@ -74,6 +74,24 @@ const collection: Omit<Product, 'image'>[] = [
     description: 'A compact ripstop sling with two zip compartments, a quick-release buckle and an adjustable webbing strap.',
     sizes: ['One size'], colors: [carbon, moss, onyx], position: [4.62, .92, -.51], rotation: -.28, height: .19,
     graphic: 'label', camera: [3.02, 1.66, 1.09],
+  },
+  {
+    id: 'cargo-pants', name: 'Cargo Pants', price: 128, area: 'accessories', type: 'pants',
+    description: 'Roomy straight-leg cargo pants in washed cotton twill, with flapped thigh pockets, back patch pockets and reinforced belt loops.',
+    sizes, colors: [moss, onyx, clay], position: [3.08, 0, 1.0], rotation: .32, height: .95,
+    camera: [1.85, 1.65, 1.85],
+  },
+  {
+    id: 'bucket-hat', name: 'Bucket Hat', price: 48, area: 'accessories', type: 'cap',
+    description: 'A soft cotton bucket hat with a sloped stitched brim, small air eyelets and a packable crown for travel.',
+    sizes: ['One size'], colors: [bone, onyx, moss], position: [5.02, 1.00, -.70], rotation: .35, height: .14,
+    camera: [3.55, 1.65, .55],
+  },
+  {
+    id: 'messenger-bag', name: 'Field Messenger', price: 148, area: 'accessories', type: 'bag',
+    description: 'A canvas messenger bag with a wide flap, two clip buckles, a reflective strip and a padded cross-body strap sized for a laptop.',
+    sizes: ['One size'], colors: [carbon, onyx, moss], position: [3.35, .95, .10], rotation: -.22, height: .22,
+    camera: [2.15, 1.62, 1.35],
   },
 ]
 

@@ -8,4 +8,7 @@ export const modelCredits = [
   { label: 'Folded Clothes — Andrea Nesta', url: 'https://sketchfab.com/3d-models/07de2b503170432ca72c1f6cfeace05b' },
   { label: 'Wood Clothes Hanger — roh3d', url: 'https://sketchfab.com/3d-models/3b5ada364d634aa18007f9c8d8dc79ce' },
   { label: 'Baseball Cap and Belt Bag — vinish.dev', url: 'https://vinish.dev/free-3d-models/' },
+  { label: 'Cargo Pants — vinish.dev', url: 'https://vinish.dev/free-3d-models/pants-shorts-and-skirts' },
+  { label: 'Bucket Hat — vinish.dev', url: 'https://vinish.dev/free-3d-models/hats-and-caps' },
+  { label: 'Messenger Bag — vinish.dev', url: 'https://vinish.dev/free-3d-models/bags-and-backpacks' },
 ]

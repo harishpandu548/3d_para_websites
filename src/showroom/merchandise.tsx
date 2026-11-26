@@ -17,9 +17,12 @@ const assetDefs = {
   transit: { file: 'nylon-transit', fabric: /Jacket/, width: .75 },
   cap: { file: 'baseball-cap', fabric: /Cap_Twill/, width: 1 },
   bag: { file: 'belt-bag', fabric: /Nylon_Grey/, width: 1 },
+  cargo: { file: 'cargo-pants', fabric: /^Cargo_Olive$/, width: 1 },
+  bucket: { file: 'bucket-hat', fabric: /^Canvas_Khaki$/, width: 1 },
+  messenger: { file: 'messenger-bag', fabric: /^Canvas_(Charcoal|Olive)$/, width: 1 },
 } as const
 type Cut = keyof typeof assetDefs
-const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag' }
+const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag', pants: 'cargo' }
 
 export const modelURLs = Object.fromEntries(Object.entries(assetDefs).map(([name, asset]) => [
   name, `/models/${asset.file}.glb`,
