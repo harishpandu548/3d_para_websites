@@ -1,21 +1,24 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { Component, Suspense, memo, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { ACESFilmicToneMapping, EquirectangularReflectionMapping, Object3D, PCFShadowMap, TextureLoader } from 'three'
+import { AgXToneMapping, EquirectangularReflectionMapping, Object3D, PCFShadowMap, RectAreaLight, TextureLoader } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import type { Point } from '../catalog'
 import { ShowroomArchitecture } from './architecture'
 import { CameraRig, introStart, type Controls } from './camera'
 import { roomMaps, useRoomMaterials } from './materials'
 import { Merchandise, modelURLs } from './merchandise'
+import { fixtureURLs } from './fixtures'
 
 const hdr = '/textures/studio.hdr'
+RectAreaLightUniformsLib.init()
 
 export function preloadScene() {
   useLoader.preload(TextureLoader, roomMaps)
   useLoader.preload(TextureLoader, '/images/industrial-editorial.webp')
   useLoader.preload(RGBELoader, hdr)
-  for (const url of Object.values(modelURLs)) useLoader.preload(GLTFLoader, url)
+  for (const url of [...Object.values(modelURLs), ...Object.values(fixtureURLs)]) useLoader.preload(GLTFLoader, url)
 }
 
 function Spot({ position, at, intensity, angle = .56, color = '#fff1d7', shadow = false, distance = 10 }: {
@@ -25,9 +28,21 @@ function Spot({ position, at, intensity, angle = .56, color = '#fff1d7', shadow 
   return <>
     <primitive object={target} position={at} />
     <spotLight position={position} target={target} intensity={intensity} angle={angle} penumbra={.75}
-      color={color} distance={distance} decay={2} castShadow={shadow} shadow-mapSize={[1024, 1024]}
-      shadow-camera-near={.5} shadow-camera-far={12} shadow-bias={-.00024} shadow-normalBias={.021} />
+      color={color} distance={distance} decay={2} castShadow={shadow} shadow-mapSize={[1536, 1536]}
+      shadow-camera-near={.32} shadow-camera-far={distance} shadow-bias={-.00033} shadow-normalBias={.013} />
   </>
+}
+
+function Bounce({ position, at, size, intensity, color }: {
+  position: Point; at: Point; size: [number, number]; intensity: number; color: string
+}) {
+  const light = useMemo(() => {
+    const panel = new RectAreaLight(color, intensity, ...size)
+    panel.position.set(...position)
+    panel.lookAt(...at)
+    return panel
+  }, [intensity, color, size, position, at])
+  return <primitive object={light} />
 }
 
 const Lighting = memo(function Lighting() {
@@ -36,27 +51,22 @@ const Lighting = memo(function Lighting() {
   useLayoutEffect(() => {
     studio.mapping = EquirectangularReflectionMapping
     scene.environment = studio
-    scene.environmentIntensity = .59
-    scene.environmentRotation.set(0, .42, 0)
+    scene.environmentIntensity = .39
+    scene.environmentRotation.set(0, .72, 0)
     return () => { scene.environment = null }
   }, [scene, studio])
 
   return <>
-    <hemisphereLight args={['#f2edde', '#605c4f', 1.04]} />
-    <ambientLight color="#d7d5c4" intensity={.20} />
-    <Spot position={[-2.34, 3.66, -.58]} at={[-1.2, .25, -2.84]} intensity={90} shadow angle={.57} />
-    <Spot position={[2.34, 3.66, -.58]} at={[1.4, .26, -2.76]} intensity={81} color="#ffebce" angle={.58} />
-    <Spot position={[-.91, 3.67, -4.71]} at={[.42, 2.07, -6.07]} intensity={22} angle={.91} color="#ffe4b8" />
-    <Spot position={[2.34, 3.65, 3.02]} at={[4.2, .89, -.48]} intensity={98} angle={.83} color="#f9efdb" />
-    <Spot position={[-2.34, 3.65, 3.02]} at={[-5.63, 1.04, 1.5]} intensity={79} angle={.85} />
-    {[-1, 1].flatMap(side => [-3.1, -.63, 1.92].map(z =>
-      <Spot key={`${side}/${z}`} position={[side * 5.4, 2.68, z]} at={[side * 6.33, .8, z - .2]}
-        intensity={14} color={side < 0 ? '#ffe6c0' : '#fff1d2'} angle={1.02} distance={4.8} />,
-    ))}
-    <Spot position={[.07, 3.88, 2.65]} at={[.28, 0, 2.30]} intensity={64} color="#fff3d9" angle={.93} />
-    <Spot position={[-3.53, 3.64, -5.1]} at={[-4.70, .8, -5.9]} intensity={28} color="#f0e4d3" angle={.69} />
-    <Spot position={[3.51, 3.64, -5.08]} at={[4.63, .8, -5.85]} intensity={24} color="#e8eecb" angle={.69} />
-    <pointLight color="#f0e4cb" position={[-.41, 3.04, 2.1]} intensity={8} distance={5.2} decay={2} />
+    <hemisphereLight args={['#e6dacc', '#635849', .66]} />
+    <Bounce position={[0, 3.62, 5.8]} at={[0, 1.3, -2]} size={[7.8, 2.7]} intensity={3.7} color="#ece6e1" />
+    <Spot position={[-.67, 3.20, -5.45]} at={[-.20, 2.10, -6.02]} intensity={9.6} angle={1.16} color="#ffdfb6" distance={4.0} />
+    <Spot position={[.25, 3.88, -3.64]} at={[1.13, 1.49, -4.46]} intensity={37} angle={1.03} color="#ffe5c7" />
+    <Spot position={[-4.76, 3.61, -4.89]} at={[-4.72, 1.96, -6.05]} intensity={19} angle={.75} color="#f6e4ca" />
+    <Spot position={[-1.42, 3.10, -2.56]} at={[-.80, .80, -2.79]} intensity={59} angle={.76} shadow distance={6.9} color="#ffdab1" />
+    <Spot position={[3.86, 3.16, -.56]} at={[4.1, .72, -.44]} intensity={53} angle={.87} shadow distance={6.1} color="#ffdea9" />
+    <Spot position={[.92, 3.30, 2.34]} at={[1.02, .16, 2.1]} intensity={39} angle={.96} color="#fff1d8" distance={7.8} />
+    <Spot position={[-5.17, 3.55, 1.22]} at={[-6.16, 1.35, .84]} intensity={32} angle={1.05} color="#fff0dd" />
+    <Spot position={[5.34, 3.52, -.97]} at={[6.14, 1.37, -.29]} intensity={34} angle={1.15} color="#ffe1bc" />
   </>
 })
 
@@ -83,10 +93,10 @@ function Interior({ assign, onReady, markerNodes, hovered, selection, color }: O
     }
   })
   return <>
-    <color attach="background" args={['#1b1c17']} />
+    <color attach="background" args={['#322c27']} />
     <Lighting />
     <ShowroomArchitecture mats={mats} />
-    <Merchandise fabric={mats.cloth.normalMap} selection={selection} color={color} hovered={hovered} />
+    <Merchandise textile={mats.cloth} selection={selection} color={color} hovered={hovered} />
     <CameraRig assign={assign} markerNodes={markerNodes} />
   </>
 }
@@ -104,11 +114,11 @@ class SceneBoundary extends Component<{ children: ReactNode; onFail: () => void 
 export function Scene({ onFail, ...props }: Props) {
   return <SceneBoundary onFail={onFail}>
     <Canvas camera={{ position: introStart.position, fov: introStart.fov, near: .095, far: 36 }}
-      dpr={[1, 1.35]} frameloop="demand" shadows={{ type: PCFShadowMap }}
+      dpr={[1, 1.6]} frameloop="demand" shadows={{ type: PCFShadowMap }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
-        gl.toneMapping = ACESFilmicToneMapping
-        gl.toneMappingExposure = 1
+        gl.toneMapping = AgXToneMapping
+        gl.toneMappingExposure = 1.02
       }}>
       <Suspense fallback={null}><Interior {...props} /></Suspense>
     </Canvas>

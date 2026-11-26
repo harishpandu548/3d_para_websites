@@ -1,363 +1,286 @@
 import { useLoader } from '@react-three/fiber'
-import { memo, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import {
-  BoxGeometry, CylinderGeometry, InstancedMesh, MeshStandardMaterial, Object3D,
-  SRGBColorSpace, TextureLoader, type MeshStandardMaterialParameters,
+  BoxGeometry, CanvasTexture, CylinderGeometry, SRGBColorSpace, TextureLoader, type MeshStandardMaterialParameters,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import type { Garment, Point, Product } from '../catalog'
-import { brand, products } from '../catalog'
-import { GarmentModel, Mannequin, MannequinOutfit } from './merchandise'
-import { FloorReflection } from './FloorReflection'
+import { brand, products, type Point, type Product } from '../catalog'
+import { Fixture } from './fixtures'
+import { GarmentModel } from './merchandise'
 import { falloffTexture, makeSign, paintedTexture, signalMark, type RoomMaterials } from './materials'
 
 type Surface = MeshStandardMaterialParameters
-const boxCache = new Map<string, BoxGeometry | RoundedBoxGeometry>()
-const rodCache = new Map<string, CylinderGeometry>()
-const dark: Surface = { color: '#292a24', roughness: .8, metalness: .27 }
-const white: Surface = { color: '#fff5d7', emissive: '#fff2cb', emissiveIntensity: 2.7, roughness: .38 }
-const brass: Surface = { color: '#817f62', roughness: .44, metalness: .75 }
-const black: Surface = { color: '#161711', roughness: .72 }
-const concrete: Surface = { color: '#55564d', roughness: .8, metalness: .1 }
+const cache = new Map<string, BoxGeometry | RoundedBoxGeometry>()
+const pipeCache = new Map<string, CylinderGeometry>()
+const seam = { color: '#35312c', roughness: .94 }
+const steel = { color: '#302f2a', metalness: .56, roughness: .52 }
+const lens = { color: '#fff0dc', emissive: '#ffddae', emissiveIntensity: 1.7, roughness: .39 }
+const duct = { color: '#837d73', metalness: .65, roughness: .58 }
+const alongX: Point = [0, 0, Math.PI / 2]
+const alongZ: Point = [Math.PI / 2, 0, 0]
 
-function boxGeometry(size: Point, round: number) {
-  const key = `${size.join(',')}/${round}`
-  let geometry = boxCache.get(key)
-  if (!geometry) {
-    geometry = round ? new RoundedBoxGeometry(...size, 2, round) : new BoxGeometry(...size)
-    boxCache.set(key, geometry)
-  }
-  return geometry
-}
-
-function Block({ at, size, material, round = 0, rotation = [0, 0, 0], shadow = false }: {
-  at: Point; size: Point; material: Surface; round?: number; rotation?: Point; shadow?: boolean
+function Panel({ at, size, finish, bevel = 0, yaw = 0, shadow = false }: {
+  at: Point; size: Point; finish: Surface; bevel?: number; yaw?: number; shadow?: boolean
 }) {
-  return <mesh position={at} rotation={rotation} geometry={boxGeometry(size, round)} castShadow={shadow} receiveShadow>
-    <meshStandardMaterial {...material} />
+  const key = `${size.join(',')}/${bevel}`
+  if (!cache.has(key)) cache.set(key, bevel ? new RoundedBoxGeometry(...size, 2, bevel) : new BoxGeometry(...size))
+  return <mesh position={at} rotation-y={yaw} geometry={cache.get(key)} castShadow={shadow} receiveShadow>
+    <meshStandardMaterial {...finish} />
   </mesh>
 }
 
-function RepeatedBlocks({ positions, size, material }: { positions: Point[]; size: Point; material: Surface }) {
-  const ref = useRef<InstancedMesh>(null)
-  const instanceMaterial = useMemo(() => new MeshStandardMaterial(material), [material])
-  useLayoutEffect(() => {
-    if (!ref.current) return
-    const part = new Object3D()
-    positions.forEach((position, index) => {
-      part.position.set(...position)
-      part.updateMatrix()
-      ref.current!.setMatrixAt(index, part.matrix)
-    })
-    ref.current.instanceMatrix.needsUpdate = true
-    ref.current.computeBoundingSphere()
-  }, [positions])
-  useLayoutEffect(() => () => instanceMaterial.dispose(), [instanceMaterial])
-  return <instancedMesh ref={ref} args={[boxGeometry(size, 0), instanceMaterial, positions.length]} receiveShadow />
-}
-
-function Pipe({ at, radius, length, material, rotation = [0, 0, 0] }: {
-  at: Point; radius: number; length: number; material: Surface; rotation?: Point
+function Pipe({ at, size, finish, rotation = alongZ }: {
+  at: Point; size: [number, number]; finish: Surface; rotation?: Point
 }) {
-  const key = `${radius}/${length}`
-  if (!rodCache.has(key)) rodCache.set(key, new CylinderGeometry(radius, radius, length, 18))
-  return <mesh position={at} rotation={rotation} geometry={rodCache.get(key)} receiveShadow>
-    <meshStandardMaterial {...material} />
+  const [radius, length] = size
+  const key = size.join(',')
+  if (!pipeCache.has(key)) pipeCache.set(key, new CylinderGeometry(radius, radius, length, 22))
+  return <mesh position={at} rotation={rotation} geometry={pipeCache.get(key)} receiveShadow>
+    <meshStandardMaterial {...finish} />
   </mesh>
 }
 
-function Contact({ at, size, opacity = .62 }: { at: Point; size: [number, number]; opacity?: number }) {
-  const shade = useMemo(falloffTexture, [])
-  useLayoutEffect(() => () => shade.dispose(), [shade])
+let contactTexture: CanvasTexture | undefined
+function Contact({ at, size, opacity = .52 }: { at: Point; size: [number, number]; opacity?: number }) {
+  contactTexture ??= falloffTexture()
   return <mesh position={at} rotation-x={-Math.PI / 2} renderOrder={2}>
     <planeGeometry args={size} />
-    <meshBasicMaterial map={shade} transparent depthWrite={false} opacity={opacity} />
+    <meshBasicMaterial map={contactTexture} transparent depthWrite={false} opacity={opacity} />
   </mesh>
 }
 
-function Strip({ at, length, along = 'x', faint = false }: { at: Point; length: number; along?: 'x' | 'z'; faint?: boolean }) {
+function LightChannel({ at, length, along = 'x' }: { at: Point; length: number; along?: 'x' | 'z' }) {
   return <group position={at} rotation-y={along === 'x' ? 0 : Math.PI / 2}>
-    <Block at={[0, .035, 0]} size={[length + .09, .08, .12]} material={dark} />
-    <Block at={[0, 0, 0]} size={[length, .023, .046]} material={faint ? { ...white, emissiveIntensity: 1.2 } : white} />
+    <Panel at={[0, .025, 0]} size={[length + .07, .051, .088]} finish={steel} bevel={.005} />
+    <Panel at={[0, -.003, 0]} size={[length, .014, .036]} finish={lens} />
   </group>
 }
-
-const gridX: Point[] = [-5.25, -3.5, -1.75, 0, 1.75, 3.5, 5.25].map(x => [x, .001, -.05])
-const gridZ: Point[] = [-5.25, -3.5, -1.75, 0, 1.75, 3.5, 5.25].map(z => [0, .002, z])
-const slats: Point[] = Array.from({ length: 57 }, (_, i) => [(i - 28) * .112, 2.1, -5.97])
-const ceilingPans: Point[] = Array.from({ length: 11 }, (_, i) => [0, 4.28, -5.7 + i * 1.15])
-const lengthwise: Point = [Math.PI / 2, 0, 0]
-const horizontal: Point = [0, 0, Math.PI / 2]
 
 function Shell({ mats }: { mats: RoomMaterials }) {
   return <>
     <mesh rotation-x={-Math.PI / 2} receiveShadow>
       <planeGeometry args={[13.48, 12.65]} />
-      <meshStandardMaterial {...mats.floor} />
+      <meshPhysicalMaterial {...mats.floor} clearcoat={.14} clearcoatRoughness={.53} />
     </mesh>
-    <FloorReflection />
-    <RepeatedBlocks positions={gridX} size={[.011, .001, 12.55]} material={dark} />
-    <RepeatedBlocks positions={gridZ} size={[13.42, .001, .011]} material={dark} />
-    <Block at={[0, 2.16, 6.32]} size={[13.5, 4.32, .15]} material={mats.wall} />
-    <Block at={[0, 2.16, -6.25]} size={[13.54, 4.32, .22]} material={mats.wall} />
-    <Block at={[0, 4.34, 0]} size={[13.57, .16, 12.65]} material={mats.ceiling} />
-    <RepeatedBlocks positions={ceilingPans} size={[13.53, .035, .054]} material={dark} />
-    {[-1, 1].map(side => (
-      <group key={side}>
-        {[-4.93, -2.47, -.01, 2.45, 4.91].map((z, i) => (
-          <Block key={z} at={[side * 6.67, 2.15, z]} size={[2.445, 4.28, .18]}
-            rotation={[0, Math.PI / 2, 0]} material={i % 2 === 0 ? mats.wall : { ...mats.wall, color: '#928d80' }} />
-        ))}
-        <Block at={[side * 6.54, .125, 0]} size={[.085, .25, 12.44]} material={mats.black} />
-        <Block at={[side * 6.47, 3.67, 0]} size={[.17, .44, 12.43]} material={mats.wall} />
-        <Strip at={[side * 6.42, 3.466, 0]} length={11.7} along="z" faint />
-        <Block at={[side * 5.44, 4.13, 0]} size={[.25, .28, 12.54]} material={mats.black} />
-        <Block at={[side * 2.77, 4.08, 0]} size={[.16, .22, 12.53]} material={mats.black} />
-        <Pipe at={[side * 4.46, 3.99, 0]} radius={.102} length={12.43} material={mats.steel} rotation={lengthwise} />
-        <Pipe at={[side * 4.80, 4.08, 0]} radius={.043} length={12.43} material={mats.steel} rotation={lengthwise} />
-        {[-5.5, -3.0, -.1, 2.7, 5.25].map(z => <Pipe key={z} at={[side * 4.46, 3.99, z]} radius={.123} length={.077} material={mats.polished} rotation={lengthwise} />)}
-      </group>
-    ))}
-    {[-5.39, -2.72, .35, 3.22, 5.7].map(z => (
-      <group key={z}>
-        <Block at={[0, 4.12, z]} size={[13.45, .23, .27]} material={mats.black} />
-        <Block at={[0, 3.993, z]} size={[13.4, .035, .37]} material={mats.steel} />
-      </group>
-    ))}
-    {[-2.34, 2.34].map(x => (
-      <group key={x}>
-        <Block at={[x, 3.94, 0]} size={[.13, .09, 10.95]} material={mats.black} />
-        {[-4.2, -.58, 3.02].map(z => (
-          <group key={z}>
-            <Pipe at={[x, 3.88, z]} radius={.06} length={.14} material={mats.steel} />
-            <Pipe at={[x, 3.76, z]} radius={.105} length={.2} material={mats.black} />
-            <Pipe at={[x, 3.654, z]} radius={.081} length={.022} material={white} />
-          </group>
-        ))}
-        <Strip at={[x, 3.88, 4.7]} length={1.54} along="z" />
-        <Strip at={[x, 3.88, -.95]} length={1.41} along="z" />
-      </group>
-    ))}
-    <Strip at={[0, 3.84, -4.91]} length={5.25} />
-    <Strip at={[0, 3.89, 2.64]} length={2.35} />
+    {[-4.5, -2.25, 0, 2.25, 4.5].map(x =>
+      <Panel key={x} at={[x, .001, -.05]} size={[.006, .002, 12.55]} finish={seam} />)}
+    {[-4.15, -2.07, 0, 2.07, 4.15].map(z =>
+      <Panel key={z} at={[0, .001, z]} size={[13.42, .002, .007]} finish={seam} />)}
+    <Panel at={[0, 2.16, 6.32]} size={[13.5, 4.31, .15]} finish={mats.wall} />
+    <Panel at={[0, 2.16, -6.30]} size={[13.54, 4.31, .20]} finish={mats.wall} />
+    <Panel at={[0, 4.30, 0]} size={[13.57, .14, 12.65]} finish={mats.ceiling} />
+    {[-1, 1].map(side => <group key={side}>
+      {[-4.98, -2.50, -.02, 2.46, 4.94].map((z, i) => <Panel key={z}
+        at={[side * 6.655, 2.15, z]} size={[2.467, 4.28, .17]} yaw={Math.PI / 2}
+        finish={i % 2 ? { ...mats.wall, color: '#c0b4a5' } : mats.wall} />)}
+      <Panel at={[side * 6.535, .077, 0]} size={[.054, .151, 12.43]} finish={mats.black} bevel={.005} />
+      {[-4.20, .13, 4.51].map(z => <group key={z}>
+        <Panel at={[side * 6.46, 2.145, z]} size={[.39, 4.27, .27]} finish={mats.wall} bevel={.018} shadow />
+        <Panel at={[side * 6.267, .165, z]} size={[.052, .30, .295]} finish={mats.black} bevel={.007} />
+      </group>)}
+      <Panel at={[side * 5.24, 4.10, 0]} size={[.31, .25, 12.55]} finish={mats.ceiling} bevel={.009} />
+      <Pipe at={[side * 4.38, 3.91, 0]} size={[side > 0 ? .155 : .112, 12.40]} finish={duct} />
+      <Pipe at={[side * 4.82, 4.00, 0]} size={[.028, 12.42]} finish={steel} />
+      {[-5.5, -3.81, -1.87, .11, 2.16, 4.16, 5.58].map(z => <group key={z}>
+        <Pipe at={[side * 4.38, 3.91, z]} size={[side > 0 ? .165 : .121, .028]} finish={mats.steel} />
+        <Panel at={[side * 4.51, 4.05, z]} size={[.039, .22, .085]} finish={mats.steel} bevel={.007} />
+      </group>)}
+      <LightChannel at={[side * 5.44, 3.58, -1.65]} length={3.7} along="z" />
+      <LightChannel at={[side * 5.44, 3.58, 2.42]} length={3.1} along="z" />
+    </group>)}
+    {[-5.55, -3.15, -.70, 1.78, 4.45].map((z, i) => <group key={z}>
+      <Panel at={[0, 4.105, z]} size={[13.48, .29, i % 2 ? .31 : .25]} finish={mats.ceiling} bevel={.018} />
+      <Panel at={[0, 3.952, z]} size={[13.3, .018, .124]} finish={mats.black} />
+    </group>)}
+    <Pipe at={[0, 3.84, -4.76]} size={[.085, 8.76]} finish={duct} rotation={alongX} />
+    <Fixture type="pendant" at={[-1.42, 3.13, -2.56]} size={[.48, 1.07, .48]} shadow={false} />
+    <Fixture type="pendant" at={[3.86, 3.19, -.56]} size={[.41, 1.01, .41]} shadow={false} />
+    <Fixture type="pendant" at={[.92, 3.33, 2.34]} size={[.37, .87, .37]} shadow={false} />
   </>
 }
 
-function Poster({ at, w, h, print, mats }: { at: Point; w: number; h: number; print: 'portrait' | 'type'; mats: RoomMaterials }) {
+function Frame({ at, size, map, mats }: { at: Point; size: [number, number]; map: CanvasTexture | ReturnType<TextureLoader['load']>; mats: RoomMaterials }) {
+  const [width, height] = size
+  return <group position={at}>
+    <Panel at={[0, 0, 0]} size={[width + .09, height + .09, .056]} finish={mats.black} bevel={.012} />
+    <Panel at={[0, 0, .030]} size={[width + .032, height + .032, .011]} finish={{ color: '#575144', roughness: .88 }} />
+    <mesh position={[0, 0, .041]} receiveShadow>
+      <planeGeometry args={size} />
+      <meshStandardMaterial map={map} color="#eee4d8" roughness={.87} envMapIntensity={.12} />
+    </mesh>
+  </group>
+}
+
+function Gallery({ mats }: { mats: RoomMaterials }) {
   const editorial = useLoader(TextureLoader, '/images/industrial-editorial.webp')
   editorial.colorSpace = SRGBColorSpace
-  const type = useMemo(() => paintedTexture(512, 768, ctx => {
-    ctx.fillStyle = '#c9e545'
-    ctx.fillRect(0, 0, 512, 768)
-    ctx.fillStyle = '#22251a'
-    ctx.font = '800 104px "Barlow Condensed", Impact, sans-serif'
-    ctx.fillText('FORM', 33, 147)
-    ctx.fillText('FOLLOWS', 33, 231)
-    ctx.fillText('FUNCTION.', 33, 316)
-    signalMark(ctx, 259, 492, 3.2, '#25291b')
-    ctx.fillRect(33, 678, 446, 2)
-    ctx.font = '21px "Space Mono", monospace'
-    ctx.fillText('VOID FORM / INDUSTRIAL STUDIES', 33, 721, 446)
+  const letterboard = useMemo(() => paintedTexture(1280, 384, ctx => {
+    signalMark(ctx, 155, 161, 1.13, '#d6db9c')
+    ctx.fillStyle = '#e5d9c6'
+    ctx.font = '800 161px "Barlow Condensed", sans-serif'
+    ctx.fillText(brand.name, 248, 213)
+    ctx.fillStyle = '#b9ac95'
+    ctx.font = '34px "Space Mono", monospace'
+    ctx.letterSpacing = '7px'
+    ctx.fillText(brand.collection.toUpperCase(), 254, 286)
   }), [])
-  useLayoutEffect(() => () => type.dispose(), [type])
-  return <group position={at}>
-    <Block at={[0, 0, 0]} size={[w + .11, h + .11, .13]} material={mats.steel} round={.016} />
-    <Block at={[0, 0, .069]} size={[w + .046, h + .046, .012]} material={black} />
-    <mesh position={[0, 0, .083]}>
-      <planeGeometry args={[w, h]} />
-      <meshBasicMaterial map={print === 'portrait' ? editorial : type} color={print === 'portrait' ? '#e6dbc5' : '#cec8b6'} toneMapped={false} />
-    </mesh>
-  </group>
-}
-
-function FeatureWall({ mats }: { mats: RoomMaterials }) {
-  const sign = useMemo(() => paintedTexture(1536, 470, ctx => {
-    signalMark(ctx, 300, 194, 1.91, brand.accent)
-    ctx.textBaseline = 'middle'
-    ctx.fillStyle = '#f7f0df'
-    ctx.font = '800 254px "Barlow Condensed", Impact, sans-serif'
-    ctx.fillText(brand.name, 415, 174, 970)
-    ctx.fillStyle = '#d2cbb7'
-    ctx.font = '33px "Space Mono", monospace'
-    ctx.textAlign = 'center'
-    ctx.letterSpacing = '10px'
-    ctx.fillText('INDUSTRIAL STUDIES', 768, 366)
-  }), [])
-  useLayoutEffect(() => () => sign.dispose(), [sign])
+  useEffect(() => () => letterboard.dispose(), [letterboard])
   return <>
-    <Block at={[0, 2.11, -6.055]} size={[6.61, 3.65, .23]} material={black} />
-    <RepeatedBlocks positions={slats} size={[.066, 3.54, .105]} material={mats.steel} />
-    <Strip at={[0, 3.895, -5.92]} length={6.64} faint />
-    <Block at={[0, .28, -5.79]} size={[6.66, .185, .44]} material={mats.black} round={.016} />
-    <mesh position={[0, 2.91, -5.884]}>
-      <planeGeometry args={[5.77, 1.77]} />
-      <meshBasicMaterial map={sign} transparent alphaTest={.12} depthWrite={false} toneMapped={false} />
+    <Panel at={[1.29, 1.56, -6.105]} size={[7.92, 3.13, .15]} finish={mats.wood} bevel={.008} />
+    {[-2.66, -.77, 1.07, 2.92, 5.24].map(x =>
+      <Panel key={x} at={[x, 1.55, -6.021]} size={[.011, 3.13, .012]} finish={seam} />)}
+    <Panel at={[1.28, 3.23, -5.98]} size={[7.94, .20, .34]} finish={mats.black} bevel={.012} />
+    <LightChannel at={[1.28, 3.115, -5.84]} length={7.71} />
+    <mesh position={[.05, 2.64, -5.994]} receiveShadow>
+      <planeGeometry args={[4.7, 1.41]} />
+      <meshStandardMaterial map={letterboard} emissiveMap={letterboard} emissive="#fff2da" emissiveIntensity={.21} transparent alphaTest={.15} roughness={.75} />
     </mesh>
-    <Poster at={[-4.71, 2.15, -5.99]} w={1.48} h={2.31} print="portrait" mats={mats} />
-    <Poster at={[4.71, 2.18, -5.99]} w={1.36} h={2.13} print="type" mats={mats} />
-    {[-5.92, -3.51, 3.51, 5.92].map(x => (
-      <group key={x}>
-        <Block at={[x, 2.13, -6.06]} size={[.12, 4.26, .37]} material={mats.steel} />
-        <Block at={[x, .34, -5.82]} size={[.27, .53, .05]} material={mats.black} />
-        <Block at={[x, 3.22, -5.82]} size={[.077, .48, .054]} material={white} />
-      </group>
-    ))}
+    <Panel at={[-3.13, 2.125, -6.00]} size={[.255, 4.25, .43]} finish={mats.wall} bevel={.017} shadow />
+    <Frame at={[-4.72, 2.02, -6.10]} size={[1.45, 2.25]} map={editorial} mats={mats} />
+    <Fixture type="sconce" at={[-3.11, 2.52, -5.81]} size={[.21, .36, .14]} shadow={false} />
+    <Fixture type="sconce" at={[5.71, 2.52, -6.04]} size={[.21, .36, .14]} shadow={false} />
+    <Fixture type="plant" at={[5.35, 0, -5.17]} size={[.49, .82, .47]} yaw={.72} />
   </>
 }
 
-function Hanger({ at, yaw, drop, material }: { at: Point; yaw: number; drop: number; material: Surface }) {
-  return <group position={at} rotation-y={yaw}>
-    <Pipe at={[0, .083 - drop / 2, 0]} radius={.012} length={.148 + drop} material={brass} />
-    <mesh position={[.032, .208, 0]} rotation-z={Math.PI * .40}>
-      <torusGeometry args={[.044, .011, 7, 12, Math.PI * 1.62]} />
-      <meshStandardMaterial {...brass} />
-    </mesh>
-    <Block at={[-.135, -.044 - drop, 0]} size={[.30, .034, .055]} material={material} rotation={[0, 0, .27]} round={.014} />
-    <Block at={[.135, -.044 - drop, 0]} size={[.30, .034, .055]} material={material} rotation={[0, 0, -.27]} round={.014} />
-  </group>
-}
-
-const extras: { z: number; color: string; graphic?: Product['graphic'] }[] = [
-  { z: 3.38, color: '#494d42' }, { z: 2.93, color: '#706b5d' }, { z: 2.49, color: '#34342d' },
-  { z: 1.07, color: '#47433a', graphic: 'wordmark' }, { z: .61, color: '#a6997f' }, { z: .16, color: '#685951' },
-  { z: -2.55, color: '#998c73' }, { z: -3.00, color: '#64675f' }, { z: -3.46, color: '#423b33' },
-  { z: -3.92, color: '#a2a09a', graphic: 'wordmark' },
+type RackItem = { z: number; color: string; garment?: 'tee' | 'hoodie' | 'jacket'; cut?: string; yaw: number }
+const jerseys: RackItem[] = [
+  { z: 3.52, color: '#777466', cut: 'draped', yaw: -.26 },
+  { z: 2.80, color: '#a19a8c', cut: 'offset', yaw: -.24 },
+  { z: 1.09, color: '#333330', cut: 'draped', yaw: -.28 },
+  { z: .52, color: '#726759', cut: 'signal', yaw: -.19 },
+  { z: -2.59, color: '#505047', cut: 'draped', yaw: -.38 },
+  { z: -3.28, color: '#a59987', cut: 'signal', yaw: -.18 },
+  { z: -3.92, color: '#443c37', cut: 'offset', yaw: -.26 },
+]
+const outerwear: RackItem[] = [
+  { z: 3.36, color: '#625c51', cut: 'archive', yaw: .23 },
+  { z: 2.66, color: '#65574a', cut: 'core', yaw: .29 },
+  { z: 1.04, color: '#b3a38e', cut: 'archive', yaw: .36 },
+  { z: .21, color: '#43473a', cut: 'core', yaw: .22 },
+  { z: -2.64, color: '#746857', cut: 'core', yaw: .37 },
+  { z: -3.65, color: '#343533', garment: 'jacket', cut: 'transit', yaw: .26 },
 ]
 
-function SideRacks({ side, mats }: { side: -1 | 1; mats: RoomMaterials }) {
-  const labels = useMemo(() => [
-    makeSign(side < 0 ? 'JERSEY' : 'OUTERWEAR', side < 0 ? 'Cut & print' : 'Fleece & nylon'),
-    makeSign(side < 0 ? 'VOID FORM' : 'INDUSTRIAL STUDIES', ''),
-  ], [side])
-  useLayoutEffect(() => () => labels.forEach(texture => texture.dispose()), [labels])
-  const yaw = -side * Math.PI * .39
-  const type: Garment = side < 0 ? 'tee' : 'hoodie'
-  const linked = products.filter(product => product.type === type)
-  const mounts = [...extras.map(({ z }) => z), ...linked.map(product => product.position[2])]
+function Hanger({ at, yaw }: { at: Point; yaw: number }) {
+  return <Fixture type="hanger" at={at} size={[.43, .222, .044]} yaw={yaw} shadow={false} />
+}
+
+function Folded({ at, size = [.45, .17, .31], yaw = 0, color }: { at: Point; size?: Point; yaw?: number; color: string }) {
+  return <Fixture type="folded" at={at} size={size} yaw={yaw} color={color} />
+}
+
+function Wardrobe({ side, mats }: { side: -1 | 1; mats: RoomMaterials }) {
+  const label = useMemo(() => makeSign(side < 0 ? 'COTTON JERSEY' : 'OUTERWEAR', '', '#ddd0bd'), [side])
+  useEffect(() => () => label.dispose(), [label])
+  const kind = side < 0 ? 'tee' : 'hoodie'
+  const extras = side < 0 ? jerseys : outerwear
+  const yaw = side < 0 ? 1.28 : -1.25
+  const linked = products.filter(product => product.type === kind)
   return <>
-    {[-2.78, 2.05].map((z, index) => (
-      <group key={z}>
-        <Block at={[side * 6.539, 1.64, z]} size={[.115, 3.13, 4.4]} material={{ ...mats.wall, color: index ? '#8c8372' : '#766e5d' }} />
-        <Block at={[side * 6.215, 2.604, z]} size={[.75, .17, 4.42]} material={mats.black} round={.021} />
-        <Strip at={[side * 6.18, 2.50, z]} length={4.27} along="z" />
-        <Pipe at={[side * 6.04, 2.236, z]} radius={.035} length={4.28} material={mats.polished} rotation={lengthwise} />
-        <Block at={[side * 6.15, .49, z]} size={[.80, .118, 4.39]} material={mats.steel} round={.025} shadow />
-        <Block at={[side * 6.34, .27, z]} size={[.40, .45, 4.30]} material={mats.black} />
-        <Block at={[side * 5.755, .508, z]} size={[.028, .035, 4.32]} material={brass} />
-        {[-2.05, 2.05].map(offset => (
-          <group key={offset}>
-            <Block at={[side * 6.48, 1.48, z + offset]} size={[.15, 2.90, .076]} material={mats.steel} />
-            <Pipe at={[side * 6.26, 2.237, z + offset]} radius={.022} length={.45} material={mats.steel} rotation={horizontal} />
-          </group>
-        ))}
-        <mesh position={[side * 6.454, 3.00, z]} rotation-y={-side * Math.PI / 2}>
-          <planeGeometry args={[index === 0 ? 2.94 : 2.53, .65]} />
-          <meshBasicMaterial map={labels[index]} transparent alphaTest={.1} depthWrite={false} toneMapped={false} />
-        </mesh>
-        {[z - 1.31, z + .36, z + 1.3].map((fold, foldIndex) => (
-          <Folded key={fold} at={[side * 6.10, .554, fold]} count={3 + foldIndex % 2} mats={mats}
-            color={['#605f52', '#a29a85', '#393933'][foldIndex]} yaw={-side * Math.PI / 2} />
-        ))}
+    {[-2.76, 2.04].map((z, i) => <group key={z}>
+      <Panel at={[side * 6.558, 1.66, z]} size={[4.16, 3.31, .095]} yaw={Math.PI / 2}
+        finish={side > 0 ? mats.wood : { ...mats.wall, color: i ? '#a19686' : '#a99c8c' }} bevel={.009} />
+      {[-1.79, 0, 1.79].map(offset => <Panel key={offset} at={[side * 6.495, 1.66, z + offset]}
+        size={[.017, 3.30, .007]} finish={seam} />)}
+      <Panel at={[side * 6.18, 2.56, z]} size={[.76, .052, 4.19]} finish={mats.wood} bevel={.012} shadow />
+      <LightChannel at={[side * 6.02, 2.495, z]} length={4.05} along="z" />
+      <Fixture type="rail" at={[side * 6.06, 0, z]} size={[4.18, 2.21, .56]} yaw={Math.PI / 2} color={side > 0 ? '#3f3933' : '#4d4840'} />
+      <Panel at={[side * 6.21, .45, z]} size={[.69, .065, 4.04]} finish={mats.wood} bevel={.011} shadow />
+      {[-1.36, 1.28].map(offset => <group key={offset}>
+        <Panel at={[side * 6.42, .367, z + offset]} size={[.12, .15, .13]} finish={mats.black} bevel={.012} />
+        <Folded at={[side * 6.18, .488, z + offset]} size={[.36, .13, .31]} color={offset > 0 ? '#716961' : '#bfb3a4'} yaw={yaw} />
+      </group>)}
+      {!i && <mesh position={[side * 6.498, 2.94, z]} rotation-y={-side * Math.PI / 2}>
+        <planeGeometry args={[2.21, .46]} />
+        <meshStandardMaterial map={label} transparent alphaTest={.15} roughness={.9} />
+      </mesh>}
+    </group>)}
+    {linked.map(product =>
+      <Hanger key={product.id} at={[product.position[0], 1.981, product.position[2]]} yaw={product.rotation} />)}
+    {extras.map(({ z, garment, cut, color, yaw: turn }, i) => {
+      const type = garment ?? kind
+      const rotation = yaw + turn
+      const x = side * (6.035 + (i % 3) * .027)
+      const height = type === 'tee' ? .76 - (i % 3) * .025 : .90 - (i % 2) * .044
+      const bottom = (type === 'tee' ? 2.035 : 2.095) - height
+      return <group key={z}>
+        <Hanger at={[x, 1.98, z]} yaw={rotation} />
+        <group position={[x, bottom, z]} rotation-y={rotation}>
+          <GarmentModel type={type} cut={cut} color={color} height={height} textile={mats.cloth}
+            graphic={i === 1 || i === 4 ? 'wordmark' : undefined} />
+        </group>
       </group>
-    ))}
-    {mounts.map(z => <Hanger key={z} at={[side * 6.045, 2.065, z]} yaw={yaw} drop={side < 0 ? .10 : .15} material={mats.black} />)}
-    {extras.map((item, i) => (
-      <group key={item.z} position={[side * 6.035, side < 0 ? 1.22 : 1.13, item.z]} rotation-y={yaw + (side < 0 ? -.33 : .33)}>
-        <GarmentModel type={side > 0 && i % 4 === 0 ? 'jacket' : type} height={side < 0 ? .75 : .94}
-          color={item.color} graphic={item.graphic} fabric={mats.cloth.normalMap} />
-      </group>
-    ))}
+    })}
   </>
 }
 
-function Folded({ at, count, color, mats, yaw = 0 }: { at: Point; count: number; color: string; mats: RoomMaterials; yaw?: number }) {
-  const cloth: Surface = { ...mats.cloth, color }
+function TableCard({ at, yaw = 0, text }: { at: Point; yaw?: number; text: string }) {
+  const map = useMemo(() => paintedTexture(320, 224, ctx => {
+    ctx.fillStyle = '#49423a'
+    ctx.fillRect(0, 0, 320, 224)
+    signalMark(ctx, 64, 60, .62, '#d6db9c')
+    ctx.fillStyle = '#ddd4bd'
+    ctx.font = '800 54px "Barlow Condensed", sans-serif'
+    ctx.fillText(text, 23, 145, 277)
+    ctx.fillStyle = '#bfb299'
+    ctx.font = '20px "Space Mono", monospace'
+    ctx.fillText('VOID FORM / DROP 01', 23, 185, 277)
+  }), [text])
+  useEffect(() => () => map.dispose(), [map])
   return <group position={at} rotation-y={yaw}>
-    {Array.from({ length: count }, (_, i) => (
-      <group key={i} position={[(i % 2) * .014, .025 + i * .047, i * -.007]} rotation-y={(i % 3 - 1) * .034}>
-        <Block at={[0, 0, 0]} size={[.41 - i * .008, .055, .31 - i * .009]} material={cloth} round={.026} shadow />
-        <Block at={[0, .007, .148 - i * .005]} size={[.33 - i * .01, .006, .013]} material={{ ...cloth, roughness: .67 }} round={.003} />
-        {i === count - 1 && <Block at={[.112, .028, .077]} size={[.071, .002, .029]} material={{ color: '#beb9a7', roughness: .94 }} />}
-      </group>
-    ))}
+    <Panel at={[0, .003, 0]} size={[.29, .009, .195]} finish={{ color: '#292723', roughness: .81 }} bevel={.002} />
+    <mesh position={[0, .009, 0]} rotation-x={-Math.PI / 2}>
+      <planeGeometry args={[.282, .188]} />
+      <meshStandardMaterial map={map} roughness={.92} />
+    </mesh>
   </group>
+}
+
+function Furnishings({ mats }: { mats: RoomMaterials }) {
+  const jacket = products.find((product): product is Product => product.id === 'transit-jacket')!
+  return <>
+    <Contact at={[-.56, .008, -2.68]} size={[3.67, 1.89]} />
+    <Fixture type="worktable" at={[-.56, 0, -2.70]} size={[2.67, .86, .97]} yaw={-.065} />
+    <Folded at={[-1.14, .862, -2.78]} size={[.61, .20, .43]} color="#3f3a37" yaw={.06} />
+    <Folded at={[-.40, .862, -2.71]} size={[.51, .15, .39]} color="#b4a38e" yaw={.08} />
+    <TableCard at={[.35, .867, -2.66]} yaw={.17} text="INDUSTRIAL STUDIES" />
+    <Fixture type="rail" at={[1.00, 0, -4.48]} size={[2.32, 2.19, .59]} color="#4b443b" />
+    <Hanger at={[jacket.position[0], 1.957, jacket.position[2]]} yaw={jacket.rotation} />
+    <Hanger at={[1.67, 1.96, -4.42]} yaw={-.24} />
+    <group position={[1.67, 1.19, -4.42]} rotation-y={-.24}>
+      <GarmentModel type="hoodie" cut="archive" color="#49413a" height={.86} graphic="wordmark" textile={mats.cloth} />
+    </group>
+
+    <Contact at={[-2.63, .006, -.61]} size={[2.49, 1.39]} />
+    <Fixture type="loungeTable" at={[-2.65, 0, -.62]} size={[1.73, .75, .76]} yaw={-.06} />
+    <Folded at={[-3.12, .753, -.62]} size={[.49, .18, .33]} color="#7e7469" yaw={.12} />
+    <TableCard at={[-2.46, .759, -.70]} yaw={-.11} text="JERSEY" />
+
+    <Contact at={[4.22, .008, -.43]} size={[2.67, 1.93]} />
+    <Fixture type="accessoryTable" at={[4.22, 0, -.43]} size={[2.02, .916, 1.36]} yaw={.023} />
+    <Panel at={[3.82, .969, -.15]} size={[.43, .103, .36]} finish={mats.black} bevel={.025} />
+    <Folded at={[3.70, .920, -.81]} size={[.45, .14, .32]} color="#665b51" yaw={-.16} />
+    <TableCard at={[4.60, .925, .085]} yaw={-.12} text="FIELD EQUIPMENT" />
+    <group position={[4.72, .92, -.91]} rotation-y={-.28}>
+      <GarmentModel type="cap" color="#9e8b74" height={.145} graphic="mark" textile={mats.cloth} />
+    </group>
+
+    <Contact at={[-4.20, .007, 3.49]} size={[1.91, 1.85]} />
+    <Fixture type="chair" at={[-4.20, 0, 3.49]} size={[.94, 1.07, 1.05]} yaw={1.02} />
+    <Contact at={[-4.73, .007, -4.54]} size={[1.88, 1.22]} />
+    <Fixture type="sideTable" at={[-4.73, 0, -4.54]} size={[1.49, .65, .86]} yaw={.08} />
+    <Folded at={[-4.97, .656, -4.52]} size={[.48, .16, .36]} color="#888076" yaw={.14} />
+    <TableCard at={[-4.47, .659, -4.40]} yaw={.16} text="LOOKBOOK" />
+  </>
 }
 
 export const ShowroomArchitecture = memo(function ShowroomArchitecture({ mats }: { mats: RoomMaterials }) {
   return <>
     <Shell mats={mats} />
-    <FeatureWall mats={mats} />
-    <SideRacks side={-1} mats={mats} />
-    <SideRacks side={1} mats={mats} />
+    <Gallery mats={mats} />
+    <Wardrobe side={-1} mats={mats} />
+    <Wardrobe side={1} mats={mats} />
     <Furnishings mats={mats} />
   </>
 })
-
-function Furnishings({ mats }: { mats: RoomMaterials }) {
-  const tableSurface = { ...mats.polished, color: '#77776c' }
-  const pedestal = { ...mats.wall, color: '#77736a', envMapIntensity: .18 }
-  return <>
-    <group position={[0, 0, .65]}>
-      <Contact at={[0, .007, -3.34]} size={[5.4, 2.5]} />
-      <Block at={[0, .082, -3.42]} size={[4.94, .164, 1.83]} material={mats.black} round={.043} shadow />
-      <Block at={[0, .187, -3.43]} size={[4.69, .175, 1.68]} material={pedestal} round={.032} shadow />
-      <Block at={[0, .285, -3.42]} size={[4.76, .049, 1.71]} material={mats.polished} round={.02} />
-      <Block at={[0, .16, -2.50]} size={[4.44, .018, .009]} material={{ ...white, emissiveIntensity: .82 }} />
-      <group position={[-1.26, .31, -3.50]} rotation-y={.12}>
-        <group scale={[.94, 1.13, .86]}><Mannequin shade="#605949" /></group>
-        <MannequinOutfit color="#464740" fit={[1.09, 1.045, .90]} />
-        <group position={[0, 1.88, -.007]}>
-          <GarmentModel type="cap" height={.15} color="#292b29" graphic="mark" fabric={mats.cloth.normalMap} />
-        </group>
-      </group>
-      <group position={[1.13, .31, -3.19]} rotation-y={-.22}>
-        <group scale={[.91, .983, .81]}><Mannequin shade="#5d6258" /></group>
-        <MannequinOutfit color="#62655a" fit={[1.01, .958, .86]} />
-        <group position={[0, .91, .021]} scale={[1, 1, 1.05]}>
-          <GarmentModel type="hoodie" height={.88} color="#b4a792" graphic="wordmark" fabric={mats.cloth.normalMap} />
-        </group>
-      </group>
-      <Folded at={[-.09, .318, -2.96]} count={3} color="#65665a" mats={mats} yaw={.12} />
-      <Folded at={[.48, .318, -3.85]} count={4} color="#a09781" mats={mats} yaw={-.08} />
-    </group>
-
-    <Contact at={[-2.62, .009, -.61]} size={[2.49, 1.39]} />
-    <group position={[-2.65, 0, -.62]}>
-      <Block at={[0, .713, 0]} size={[1.78, .12, .75]} material={mats.polished} round={.026} shadow />
-      <Block at={[0, .15, 0]} size={[1.58, .088, .62]} material={mats.steel} round={.018} shadow />
-      {[-.73, .73].flatMap(x => [-.29, .29].map(z => (
-        <Block key={`${x},${z}`} at={[x, .355, z]} size={[.095, .70, .092]} material={mats.black} round={.015} shadow />
-      )))}
-      <Folded at={[-.49, .778, .02]} count={4} color="#696758" mats={mats} yaw={-.08} />
-      <Folded at={[.1, .778, -.025]} count={3} color="#b8aa8c" mats={mats} yaw={.13} />
-      <Folded at={[.57, .778, -.025]} count={4} color="#454742" mats={mats} yaw={-.04} />
-    </group>
-
-    <Contact at={[4.20, .008, -.47]} size={[2.77, 2.1]} />
-    <Block at={[4.22, .852, -.43]} size={[2.02, .135, 1.42]} material={tableSurface} round={.04} shadow />
-    <Block at={[4.22, .09, -.43]} size={[1.71, .15, 1.1]} material={mats.black} round={.04} />
-    <Block at={[4.22, .39, -.43]} size={[1.47, .68, .91]} material={mats.steel} round={.06} shadow />
-    <RepeatedBlocks positions={Array.from({ length: 18 }, (_, i) => [3.539 + .08 * i, .39, .04] as Point)} size={[.035, .60, .034]} material={mats.black} />
-    <Block at={[3.82, .968, -.15]} size={[.51, .104, .43]} material={mats.black} round={.037} />
-    <Folded at={[3.69, .925, -.83]} count={3} color="#595a4d" mats={mats} yaw={-.16} />
-    <group position={[4.62, .921, -.90]} rotation-y={-.22}>
-      <GarmentModel type="cap" height={.15} color="#8a8068" graphic="mark" fabric={mats.cloth.normalMap} />
-    </group>
-    <Block at={[4.44, .933, .068]} size={[.52, .028, .19]} material={mats.black} round={.01} />
-
-    <Contact at={[-4.02, .006, 3.3]} size={[2.90, 1.6]} />
-    <group position={[-4.11, 0, 3.43]} rotation-y={Math.PI / 2}>
-      <Block at={[0, .23, 0]} size={[2.19, .25, .81]} material={mats.black} round={.041} shadow />
-      <Block at={[0, .127, 0]} size={[2.03, .23, .66]} material={mats.steel} round={.028} />
-      {[-.72, 0, .72].map(x => (
-        <Block key={x} at={[x, .4, 0]} size={[.704, .23, .84]} material={mats.leather} round={.088} shadow />
-      ))}
-    </group>
-
-    <Contact at={[-4.75, .005, -4.47]} size={[1.75, 1.17]} />
-    <Block at={[-4.75, .34, -4.58]} size={[1.52, .68, .78]} material={mats.black} round={.039} shadow />
-    <Block at={[-4.75, .70, -4.58]} size={[1.62, .09, .86]} material={mats.polished} round={.027} />
-    <Folded at={[-5.11, .75, -4.59]} count={4} color="#9d9786" mats={mats} />
-    <Folded at={[-4.57, .75, -4.58]} count={3} color="#4c4c43" mats={mats} />
-  </>
-}

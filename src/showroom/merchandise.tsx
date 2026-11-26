@@ -1,58 +1,31 @@
 import { useLoader, useThree } from '@react-three/fiber'
 import { memo, useLayoutEffect, useMemo } from 'react'
-import { Box3, Color, Euler, Mesh, MeshStandardMaterial, Vector2, Vector3, type BufferGeometry, type Group, type Object3D } from 'three'
+import {
+  Box3, Color, Group, Matrix4, MeshPhysicalMaterial, Vector2, Vector3,
+  type Mesh, type MeshStandardMaterial, type Texture,
+} from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js'
-import { brand, products, type Garment, type Point, type Product } from '../catalog'
+import { brand, products, type Garment, type Product } from '../catalog'
 import { paintedTexture, signalMark, type RoomMaterials } from './materials'
-import { clothGeometry } from './cloth'
 
-export const modelURLs = {
-  tee: '/models/t-shirt.glb', hoodie: '/models/hoodie.glb', jacket: '/models/bomber-jacket.glb',
-  cap: '/models/baseball-cap.glb', bag: '/models/belt-bag.glb', mannequin: '/models/mannequin.glb',
-  trousers: '/models/cargo-pants.glb', shoes: '/models/court-sneaker.glb',
-}
+const assetDefs = {
+  signal: { file: 'shirt-signal', fabric: /03___Default/, width: .94 },
+  offset: { file: 'shirt-offset', fabric: /Cotton/, width: 1.00 },
+  draped: { file: 'shirt-draped', fabric: /Shirt/, width: 1.03 },
+  core: { file: 'fleece-core', fabric: /Fleece|Rib/, width: 1.10 },
+  archive: { file: 'fleece-archive', fabric: /Knite_promt1/, width: 1.08 },
+  transit: { file: 'nylon-transit', fabric: /Jacket/, width: .75 },
+  cap: { file: 'baseball-cap', fabric: /Cap_Twill/, width: 1 },
+  bag: { file: 'belt-bag', fabric: /Nylon_Grey/, width: 1 },
+} as const
+type Cut = keyof typeof assetDefs
+const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag' }
 
-const bodyMaterials: Record<Garment, RegExp> = {
-  tee: /Tee_Blue|Rib_Blue/, hoodie: /Fleece_Grey|Rib_Grey/, jacket: /Nylon_Olive/,
-  cap: /Cap_Twill/, bag: /Nylon_Grey/,
-}
-const bodyPanels: Record<Garment, string> = {
-  tee: 'Tee_Blue', hoodie: 'Fleece_Grey', jacket: 'Nylon_Olive', cap: 'Cap_Twill', bag: 'Nylon_Grey',
-}
-const decalPlacement: Record<Garment, { at: Point; size: Point }> = {
-  tee: { at: [0, .436, .125], size: [.42, .36, .12] },
-  hoodie: { at: [0, .508, .11], size: [.39, .27, .14] },
-  jacket: { at: [.13, .508, .13], size: [.116, .07, .075] },
-  cap: { at: [0, .097, .087], size: [.06, .052, .066] },
-  bag: { at: [.033, .041, .032], size: [.091, .041, .06] },
-}
+export const modelURLs = Object.fromEntries(Object.entries(assetDefs).map(([name, asset]) => [
+  name, `/models/${asset.file}.glb`,
+])) as Record<Cut, string>
 
 const printCache = new Map<string, ReturnType<typeof paintedTexture>>()
-const mannequinHeads = new WeakMap<BufferGeometry, BufferGeometry>()
-
-function pbrMesh(node: Object3D): node is Mesh<BufferGeometry, MeshStandardMaterial> {
-  const mesh = node as Mesh<BufferGeometry, MeshStandardMaterial>
-  return mesh.isMesh === true && mesh.material?.isMeshStandardMaterial === true
-}
-
-function mannequinHead(mesh: Mesh) {
-  const { geometry, matrixWorld } = mesh
-  const existing = mannequinHeads.get(geometry)
-  if (existing) return existing
-  const position = geometry.getAttribute('position')
-  const vertex = new Vector3()
-  const faces: number[] = []
-  const index = geometry.index
-  const y = (i: number) => vertex.fromBufferAttribute(position, i).applyMatrix4(matrixWorld).y
-  for (let i = 0; i < (index?.count ?? position.count); i += 3) {
-    const a = index?.getX(i) ?? i, b = index?.getX(i + 1) ?? i + 1, c = index?.getX(i + 2) ?? i + 2
-    if (Math.min(y(a), y(b), y(c)) > 1.465) faces.push(a, b, c)
-  }
-  const head = geometry.clone().setIndex(faces)
-  mannequinHeads.set(geometry, head)
-  return head
-}
 
 function printTexture(graphic: Product['graphic'], dark: boolean) {
   const key = `${graphic}-${dark}`
@@ -121,134 +94,123 @@ function printTexture(graphic: Product['graphic'], dark: boolean) {
   return texture
 }
 
-export function createGarment(source: Group, type: Garment, height: number, color: string, graphic?: Product['graphic'], fabric?: RoomMaterials['cloth']['normalMap']) {
-  const part = source.clone(true)
-  const tint = new Color(color)
-  const painted: MeshStandardMaterial[] = []
-  let outer: Mesh | undefined
-  part.updateMatrixWorld(true)
-  part.traverse(node => {
-    if (!pbrMesh(node)) return
-    node.castShadow = node.receiveShadow = true
-    if (type === 'tee' || type === 'hoodie' || type === 'jacket') node.geometry = clothGeometry(node.geometry, type)
-    if (!bodyMaterials[type].test(node.material.name)) return
-    const material = node.material.clone()
-    material.map = null
-    material.color.copy(tint).multiplyScalar(/In$|Rib/.test(material.name) ? .72 : 1)
-    material.roughness = type === 'jacket' ? .58 : .89
-    material.normalMap ??= fabric ?? null
-    material.normalScale = new Vector2(.47, .47)
-    material.envMapIntensity = .55
-    node.material = material
-    painted.push(material)
-    if (material.name === bodyPanels[type]) outer = node
-  })
+type Textile = RoomMaterials['cloth']
 
-  const bounds = new Box3().setFromObject(part)
-  const scale = height / (bounds.max.y - bounds.min.y)
-  if (outer && graphic) {
-    const { at, size } = decalPlacement[type]
-    const decal = new DecalGeometry(outer, new Vector3(...at), new Euler(), new Vector3(...size))
-    const ink = printTexture(graphic, tint.getHSL({ h: 0, s: 0, l: 0 }).l < .4)
-    const material = new MeshStandardMaterial({ map: ink, transparent: true, alphaTest: .23, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, roughness: .82 })
-    const mesh = new Mesh(decal, material)
-    mesh.renderOrder = 1
-    part.add(mesh)
+function transferPrint(material: MeshPhysicalMaterial, map: Texture, transform: Matrix4, center: Vector2, size: Vector2) {
+  material.customProgramCacheKey = () => 'void-form-fabric-print-v2'
+  material.onBeforeCompile = shader => {
+    shader.uniforms.printMap = { value: map }
+    shader.uniforms.printTransform = { value: transform }
+    shader.uniforms.printCenter = { value: center }
+    shader.uniforms.printSize = { value: size }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform mat4 printTransform;
+        varying vec3 printPosition;
+        varying vec3 printNormal;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        printPosition = (printTransform * vec4(position, 1.)).xyz;
+        printNormal = normalize(mat3(printTransform) * normal);`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 printPosition;
+        varying vec3 printNormal;
+        uniform sampler2D printMap;
+        uniform vec2 printCenter;
+        uniform vec2 printSize;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 printUV = (printPosition.xy - printCenter) / printSize + .5;
+        if (printPosition.z > .004 && printNormal.z > .29
+          && all(greaterThan(printUV, vec2(0.))) && all(lessThan(printUV, vec2(1.)))) {
+          vec4 ink = texture2D(printMap, printUV);
+          float transfer = ink.a * smoothstep(.29, .64, printNormal.z);
+          diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, transfer * .91);
+        }`)
   }
-  part.scale.setScalar(scale)
-  part.position.y = -bounds.min.y * scale
+}
 
+export function createGarment(source: Group, type: Garment, height: number, color: string, graphic: Product['graphic'] | undefined, textile: Textile, cut = cutDefaults[type]) {
+  const garment = source.clone(true)
+  garment.updateMatrixWorld(true)
+  const extent = new Box3().setFromObject(garment)
+  const center = extent.getCenter(new Vector3())
+  const tint = new Color(color)
+  const asset = assetDefs[cut]
+  const scale = height / (extent.max.y - extent.min.y)
+  const placement = new Matrix4().makeScale(scale * asset.width, scale, scale)
+    .multiply(new Matrix4().makeTranslation(-center.x, -extent.min.y, -center.z))
+  const part = new Group()
+  const normalized = new Group()
+  normalized.applyMatrix4(placement)
+  normalized.add(garment)
+  part.add(normalized)
+
+  const dyed: MeshPhysicalMaterial[] = []
+  const ink = graphic ? printTexture(graphic, tint.getHSL({ h: 0, s: 0, l: 0 }).l < .46) : undefined
+  const printCenter = new Vector2(type === 'jacket' ? height * .18 : 0, height * (type === 'bag' ? .36 : type === 'cap' ? .59 : .66))
+  const printWidth = height * (graphic === 'label' ? .22 : type === 'cap' ? .49 : .52)
+  const printHeight = height * (graphic === 'label' ? .14 : type === 'hoodie' ? .28 : .39)
+  garment.traverse(node => {
+    const mesh = node as Mesh
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return
+    mesh.castShadow = mesh.receiveShadow = true
+    const original = mesh.material as MeshStandardMaterial
+    if (!asset.fabric.test(original.name) || /^s?_?(zipper|pull)/.test(mesh.name)) return
+
+    const nylon = type === 'jacket' || type === 'bag'
+    const material = new MeshPhysicalMaterial({
+      color: tint,
+      map: textile.map,
+      normalMap: original.normalMap ?? textile.normalMap,
+      normalScale: new Vector2(original.normalMap ? .82 : .42, original.normalMap ? .82 : .42),
+      roughness: nylon ? .76 : .97,
+      roughnessMap: nylon ? original.roughnessMap ?? textile.roughnessMap : textile.roughnessMap,
+      aoMap: original.aoMap,
+      aoMapIntensity: .92,
+      metalness: 0,
+      sheen: nylon ? .14 : .62,
+      sheenColor: tint.clone().lerp(new Color('#e3d8c7'), nylon ? .13 : .31),
+      sheenRoughness: nylon ? .8 : .94,
+      specularIntensity: nylon ? .46 : .24,
+      envMapIntensity: .39,
+      side: original.side,
+    })
+    if (/rib|cuff/i.test(original.name)) material.color.multiplyScalar(.86)
+    if (ink) transferPrint(material, ink, placement.clone().multiply(mesh.matrixWorld), printCenter, new Vector2(printWidth, printHeight))
+    mesh.material = material
+    dyed.push(material)
+  })
   return {
     part,
     highlight(active: boolean) {
-      for (const material of painted) {
+      for (const material of dyed) {
         material.emissive.copy(tint)
-        material.emissiveIntensity = active ? .19 : 0
+        material.emissiveIntensity = active ? .045 : 0
       }
     },
-    dispose() {
-      for (const material of painted) material.dispose()
-      for (const child of part.children) {
-        if (child instanceof Mesh && child.geometry instanceof DecalGeometry) {
-          child.geometry.dispose()
-          child.material.dispose()
-        }
-      }
-    },
+    dispose() { dyed.forEach(material => material.dispose()) },
   }
 }
 
-export const GarmentModel = memo(function GarmentModel({ type, color, height, graphic, highlighted = false, fabric }: {
-  type: Garment; color: string; height: number; graphic?: Product['graphic']; highlighted?: boolean; fabric: RoomMaterials['cloth']['normalMap']
+export const GarmentModel = memo(function GarmentModel({ type, cut, color, height, graphic, highlighted = false, textile }: {
+  type: Garment; cut?: string; color: string; height: number; graphic?: Product['graphic']; highlighted?: boolean; textile: Textile
 }) {
-  const { scene } = useLoader(GLTFLoader, modelURLs[type])
+  const modelCut = cut && cut in assetDefs ? cut as Cut : cutDefaults[type]
+  const { scene } = useLoader(GLTFLoader, modelURLs[modelCut])
   const invalidate = useThree(state => state.invalidate)
-  const model = useMemo(() => createGarment(scene, type, height, color, graphic, fabric), [scene, type, height, color, graphic, fabric])
-  useLayoutEffect(() => () => model.dispose(), [model])
-  useLayoutEffect(() => { model.highlight(highlighted); invalidate() }, [model, highlighted, invalidate])
-  return <primitive object={model.part} />
+  const garment = useMemo(() => createGarment(scene, type, height, color, graphic, textile, modelCut), [scene, type, height, color, graphic, textile, modelCut])
+  useLayoutEffect(() => () => garment.dispose(), [garment])
+  useLayoutEffect(() => { garment.highlight(highlighted); invalidate() }, [garment, highlighted, invalidate])
+  return <primitive object={garment.part} />
 })
 
-export function Merchandise({ fabric, selection, color, hovered }: {
-  fabric: RoomMaterials['cloth']['normalMap']; selection?: string; color?: string; hovered?: string
+export function Merchandise({ textile, selection, color, hovered }: {
+  textile: Textile; selection?: string; color?: string; hovered?: string
 }) {
   return products.map(product => (
     <group key={product.id} position={product.position} rotation-y={product.rotation} userData={{ productId: product.id }}>
-      <GarmentModel type={product.type} height={product.height} graphic={product.graphic} fabric={fabric}
+      <GarmentModel type={product.type} cut={product.id.split('-')[0]} height={product.height} graphic={product.graphic} textile={textile}
         color={product.id === selection && color ? color : product.colors[0].hex} highlighted={product.id === hovered} />
     </group>
   ))
-}
-
-export function Mannequin({ shade = '#31332d' }: { shade?: string }) {
-  const { scene } = useLoader(GLTFLoader, modelURLs.mannequin)
-  const { form, materials } = useMemo(() => {
-    const form = scene.clone(true)
-    form.updateMatrixWorld(true)
-    const materials: MeshStandardMaterial[] = []
-    form.traverse(mesh => {
-      if (!pbrMesh(mesh)) return
-      const material = mesh.material.clone()
-      if (material.name === 'shell') mesh.geometry = mannequinHead(mesh)
-      material.color.set(material.name === 'shell' ? shade : '#242520')
-      material.metalness = .11
-      material.roughness = .53
-      mesh.material = material
-      mesh.castShadow = mesh.receiveShadow = true
-      materials.push(material)
-    })
-    return { form, materials }
-  }, [scene, shade])
-  useLayoutEffect(() => () => materials.forEach(material => material.dispose()), [materials])
-  return <primitive object={form} />
-}
-
-export function MannequinOutfit({ color, fit }: { color: string; fit: Point }) {
-  const trousers = useLoader(GLTFLoader, modelURLs.trousers).scene
-  const shoes = useLoader(GLTFLoader, modelURLs.shoes).scene
-  const outfit = useMemo(() => {
-    const pants = trousers.clone(true)
-    const sneakers = shoes.clone(true)
-    const altered: MeshStandardMaterial[] = []
-    pants.traverse(node => {
-      if (!pbrMesh(node)) return
-      node.castShadow = node.receiveShadow = true
-      if (!node.material.map) return
-      const material = node.material.clone()
-      material.map = null
-      material.color.set(color)
-      material.roughness = .86
-      node.material = material
-      altered.push(material)
-    })
-    sneakers.traverse(node => {
-      if (pbrMesh(node)) node.castShadow = node.receiveShadow = true
-    })
-    return { pants, sneakers, altered }
-  }, [trousers, shoes, color])
-  useLayoutEffect(() => () => outfit.altered.forEach(material => material.dispose()), [outfit])
-  return <>
-    <primitive object={outfit.pants} position={[0, .095, .005]} scale={fit} />
-    <primitive object={outfit.sneakers} position={[0, .027, .058]} scale={[1.22, 1.02, .88]} />
-  </>
 }

@@ -8,6 +8,7 @@ import { areas, brand, dollars, overview, products, type Area, type Colorway, ty
 import { BagPanel, Mark, ProductPanel } from './Panels'
 import { inspectionPose, reducedMotion, viewDuration, type Controls } from './showroom/camera'
 import { Scene, preloadScene } from './showroom/Scene'
+import { modelCredits } from './showroom/credits'
 import { useBag } from './store'
 
 type Phase = 'loading' | 'intro' | 'explore' | 'unavailable'
@@ -243,8 +244,6 @@ function App() {
           hovered={hovered} selection={selected?.id} color={variant?.hex} />}
       </div>
       <div className="scene-shade" aria-hidden="true" />
-      <span className="corner top-left" /><span className="corner top-right" />
-      <span className="corner bottom-left" /><span className="corner bottom-right" />
 
       <div className="scene-markers" data-enabled={markerEnabled}>
         {products.map(product => <button type="button" key={product.id} data-area={product.area} className="marker"
@@ -259,7 +258,7 @@ function App() {
             if (!event.detail || !start || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5) inspect(product)
           }} onPointerEnter={() => setHovered(product.id)} onPointerLeave={() => setHovered(undefined)}
           onFocus={() => setHovered(product.id)} onBlur={() => setHovered(undefined)}>
-          <Plus size={16} strokeWidth={1.7} />
+          <Plus size={11} strokeWidth={1.5} />
           <span className="marker-label"><b>{product.name}</b><span>{dollars(product.price)}</span></span>
         </button>)}
       </div>
@@ -304,9 +303,9 @@ function App() {
     <footer className="dock">
       <div className="dock-label"><Crosshair size={18} /><span>Viewpoints</span></div>
       <nav className="area-nav" aria-label="Showroom viewpoints">
-        {areas.map((entry, i) => <button type="button" key={entry.id} disabled={!sceneReady}
+        {areas.map(entry => <button type="button" key={entry.id} disabled={!sceneReady}
           aria-current={entry.id === area && !selected ? 'location' : undefined} onClick={() => goTo(entry.id)}>
-          <span className="area-index">{String(i + 1).padStart(2, '0')}</span>{entry.name}
+          {entry.name}
         </button>)}
       </nav>
       <div className="dock-actions">
@@ -322,8 +321,10 @@ function App() {
       <div className="credits-copy">
         <p>Drag or focus the 3D view and use the arrow keys to look around. Choose a viewpoint below the showroom or press <kbd>R</kbd> to return to the overview. Select a product or its marker to inspect it.</p>
         <h3>Asset credits</h3>
-        <p>T-Shirt, Hoodie, Bomber Jacket, Baseball Cap, Belt Bag, Cargo Pants and Court Sneaker by <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noreferrer">vinish.dev</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Garment drape, colorways and VOID FORM graphics adapted for the showroom.</p>
-        <p>Full Mannequin Form by <a href="https://3dassets.dev/assets/clothing-rail-and-wardrobe-mannequin-full-form-e937795f" target="_blank" rel="noreferrer">3DAssets.dev</a>. Surface maps and studio HDRI by <a href="https://polyhaven.com/" target="_blank" rel="noreferrer">Poly Haven</a>. CC0.</p>
+        <p>Garment, hanger and folded clothing models under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. The showroom adapts model selection, garment materials, pose, scan crop and branding.</p>
+        <ul>{modelCredits.map(credit => <li key={credit.url}><a href={credit.url} target="_blank" rel="noreferrer">{credit.label}</a></li>)}</ul>
+        <p><a href="https://sketchfab.com/3d-models/a48dc39f05754b6ba58f7daf1077661f" target="_blank" rel="noreferrer">Clothes rack — Scopia via 1-3D.com</a>. Display finish adapted under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>.</p>
+        <p>Furniture, lamps, plant, surface maps and studio HDRI by <a href="https://polyhaven.com/" target="_blank" rel="noreferrer">Poly Haven</a> under CC0.</p>
       </div>
     </dialog>
 

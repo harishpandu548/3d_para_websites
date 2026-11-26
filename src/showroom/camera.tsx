@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import gsap from 'gsap'
-import { useLayoutEffect, useMemo } from 'react'
-import { CatmullRomCurve3, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Vector2, Vector3 } from 'three'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { Box3, CatmullRomCurve3, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Vector2, Vector3, type Mesh, type Object3D } from 'three'
 import { overview, productById, products, type Point, type Pose, type Product } from '../catalog'
 
 export type Controls = {
@@ -13,7 +13,8 @@ export type Controls = {
 }
 
 const obstacles = [
-  [-2.71, 2.71, -3.84, -1.58],
+  [-2.18, 1.10, -3.40, -1.94],
+  [-.48, 2.48, -4.98, -3.95],
   [2.98, 5.48, -1.37, .48],
   [-4.80, -3.43, 2.07, 4.79],
   [-5.78, -3.75, -5.23, -3.92],
@@ -73,17 +74,22 @@ function travelPath(start: Vector3, end: Vector3) {
   }
 }
 
-export const introStart: Pose = { position: [-.12, 2.16, 6.035], target: [.18, 1.81, -5.1], fov: 63 }
+export const introStart: Pose = { position: [.76, 1.82, 6.03], target: [-.49, 1.83, -4.8], fov: 53 }
 
 export function inspectionPose(product: Product): Pose {
   const target = new Vector3(...product.position)
-  target.y += product.height * (product.type === 'hoodie' ? .45 : .53)
+  target.y += product.height * (product.type === 'hoodie' ? .52 : .56)
   const position = new Vector3(...product.camera)
   const direction = target.clone().sub(position)
   const shift = .20
   target.x -= direction.z * shift
   target.z += direction.x * shift
-  return { position: product.camera, target: target.toArray() as Point, fov: product.area === 'accessories' ? 39 : 44 }
+  return { position: product.camera, target: target.toArray() as Point, fov: product.area === 'accessories' ? 39 : 41 }
+}
+
+function productOwner(object: Object3D | null): string | undefined {
+  while (object && !object.userData.productId) object = object.parent
+  return object?.userData.productId
 }
 
 export function CameraRig({ assign, markerNodes }: {
@@ -95,6 +101,7 @@ export function CameraRig({ assign, markerNodes }: {
   const projected = useMemo(() => new Vector3(), [])
   const facing = useMemo(() => new Vector3(), [])
   const anchor = useMemo(() => new Vector3(), [])
+  const occlusion = useRef<(direction: Vector3, distance: number, id: string) => boolean>(() => false)
 
   useLayoutEffect(() => {
     const direction = new Vector3()
@@ -104,6 +111,26 @@ export function CameraRig({ assign, markerNodes }: {
       const root = scene.getObjectsByProperty('type', 'Group').find(node => node.userData.productId === product.id)
       return root ? [root] : []
     })
+    const visibilityRay = new Raycaster()
+    const impact = new Vector3()
+    const obstacles: { mesh: Mesh; bounds: Box3; owner?: string }[] = []
+    scene.updateMatrixWorld(true)
+    scene.traverse(object => {
+      const mesh = object as Mesh
+      if (!mesh.isMesh || !mesh.visible || mesh.geometry.type === 'PlaneGeometry') return
+      const bounds = new Box3().setFromObject(mesh)
+      if (!bounds.isEmpty()) obstacles.push({ mesh, bounds, owner: productOwner(mesh) })
+    })
+    occlusion.current = (direction, distance, id) => {
+      visibilityRay.set(camera.position, direction)
+      visibilityRay.far = Math.max(0, distance - .10)
+      for (const item of obstacles) {
+        if (item.owner === id || !visibilityRay.ray.intersectBox(item.bounds, impact)
+          || impact.distanceTo(camera.position) >= visibilityRay.far) continue
+        if (visibilityRay.intersectObject(item.mesh, false).length) return true
+      }
+      return false
+    }
     function angles() {
       camera.getWorldDirection(direction)
       rig.yaw = rig.desiredYaw = Math.atan2(direction.x, -direction.z)
@@ -172,9 +199,8 @@ export function CameraRig({ assign, markerNodes }: {
       ray.setFromCamera(cursor, camera)
       const hit = ray.intersectObjects(roots, true)[0]
       if (!hit) return
-      let node = hit.object.parent
-      while (node && !node.userData.productId) node = node.parent
-      if (node) return productById[node.userData.productId]
+      const id = productOwner(hit.object)
+      if (id && !occlusion.current(ray.ray.direction, hit.distance, id)) return productById[id]
     }
     cut(introStart)
     assign({ fly, cut, drag, snapshot, pick })
@@ -193,22 +219,34 @@ export function CameraRig({ assign, markerNodes }: {
     }
     camera.updateMatrixWorld()
     camera.getWorldDirection(facing)
+    if (rig.moving) return
+    const visible: { marker: HTMLButtonElement; x: number; y: number; distance: number }[] = []
     for (const product of products) {
       const marker = markerNodes.get(product.id)
       if (!marker) continue
       anchor.set(...product.position)
-      anchor.y += product.height * .54
-      const inset = product.area === 'accessories' ? .14 : .22
+      anchor.y += product.height * (product.type === 'tee' ? .61 : .54)
+      const inset = product.area === 'accessories' ? .09 : .16
       anchor.x += Math.sin(product.rotation) * inset
       anchor.z += Math.cos(product.rotation) * inset
       projected.copy(anchor).project(camera)
-      const inFrame = projected.z < 1 && projected.z > -1 && Math.abs(projected.x) < .97 && Math.abs(projected.y) < .89
-        && anchor.sub(camera.position).dot(facing) > .23
-      marker.dataset.visible = inFrame ? 'true' : 'false'
-      if (inFrame) {
-        marker.style.left = `${(projected.x + 1) * size.width * .5}px`
-        marker.style.top = `${(1 - projected.y) * size.height * .5}px`
-      }
+      anchor.sub(camera.position)
+      const distance = anchor.length()
+      const inFrame = projected.z < 1 && projected.z > -1 && Math.abs(projected.x) < .963 && Math.abs(projected.y) < .87
+        && anchor.dot(facing) > .23 && distance < (product.area === 'accessories' ? 7.3 : 9.7)
+      marker.dataset.visible = 'false'
+      if (inFrame && !occlusion.current(anchor.normalize(), distance, product.id)) visible.push({
+        marker, distance, x: (projected.x + 1) * size.width * .5, y: (1 - projected.y) * size.height * .5,
+      })
+    }
+    const occupied: typeof visible = []
+    for (const item of visible.sort((a, b) => a.distance - b.distance)) {
+      if (occupied.some(placed => Math.hypot(item.x - placed.x, item.y - placed.y) < 33)) continue
+      occupied.push(item)
+      item.marker.dataset.visible = 'true'
+      item.marker.dataset.align = item.x < size.width * .40 ? 'right' : 'left'
+      item.marker.style.left = `${item.x}px`
+      item.marker.style.top = `${item.y}px`
     }
   })
   return null

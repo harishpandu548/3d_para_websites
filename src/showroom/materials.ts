@@ -3,34 +3,38 @@ import { useMemo } from 'react'
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2 } from 'three'
 import { brand } from '../catalog'
 
-export const roomMaps = [
-  'floor-color', 'floor-normal', 'floor-roughness', 'wall-color', 'wall-normal', 'wall-roughness',
-  'fabric-normal', 'leather-normal', 'metal-normal',
-].map(name => `/textures/${name}.webp`)
+const surfaces = ['cast-floor', 'board-concrete', 'smoked-wood', 'jersey'] as const
+const channels = ['albedo', 'normal', 'roughness', 'ao'] as const
+export const roomMaps = [...surfaces.flatMap(surface => channels.map(channel => `${surface}-${channel}`)), 'metal-normal']
+  .map(name => `/textures/${name}.webp`)
 
 export function useRoomMaterials() {
   const textures = useLoader(TextureLoader, roomMaps)
   return useMemo(() => {
-    const [floorColor, floorNormal, floorRough, wallColor, wallNormal, wallRough, fabric, leather, steel] = textures
     for (const map of textures) {
       map.wrapS = map.wrapT = RepeatWrapping
-      map.anisotropy = 8
+      map.anisotropy = 12
     }
-    floorColor.colorSpace = wallColor.colorSpace = SRGBColorSpace
-    for (const map of [floorColor, floorNormal, floorRough]) map.repeat.set(5, 4.8)
-    for (const map of [wallColor, wallNormal, wallRough]) map.repeat.set(1.05, 1.5)
-    fabric.repeat.set(6, 6)
-    leather.repeat.set(2.5, 2.5)
-
+    function physicalMaps(index: number, x: number, y: number, normal: number) {
+      const [map, normalMap, roughnessMap, aoMap] = textures.slice(index * 4, index * 4 + 4)
+      map.colorSpace = SRGBColorSpace
+      for (const texture of [map, normalMap, roughnessMap, aoMap]) texture.repeat.set(x, y)
+      return { map, normalMap, roughnessMap, aoMap, normalScale: new Vector2(normal, normal) }
+    }
+    const floor = physicalMaps(0, 4.35, 4.0, .37)
+    const concrete = physicalMaps(1, 1.28, 1.59, .44)
+    const wood = physicalMaps(2, 1.28, 1.08, .29)
+    const fabric = physicalMaps(3, 5.3, 5.3, .38)
+    const steel = textures[16]
     return {
-      floor: { color: '#928d82', map: floorColor, normalMap: floorNormal, normalScale: new Vector2(.3, .3), roughnessMap: floorRough, roughness: .51, metalness: .14, envMapIntensity: .62 },
-      wall: { color: '#807b70', map: wallColor, normalMap: wallNormal, normalScale: new Vector2(.42, .42), roughnessMap: wallRough, roughness: .94, envMapIntensity: .18 },
-      ceiling: { color: '#514e45', map: wallColor, normalMap: wallNormal, roughness: .83, envMapIntensity: .24 },
-      steel: { color: '#555750', normalMap: steel, normalScale: new Vector2(.13, .13), roughness: .36, metalness: .82 },
-      polished: { color: '#898a83', normalMap: steel, normalScale: new Vector2(.17, .17), roughness: .27, metalness: .74, envMapIntensity: .8 },
-      black: { color: '#252620', roughness: .59, metalness: .5 },
-      leather: { color: '#2a2722', normalMap: leather, normalScale: new Vector2(.32, .32), roughness: .47, metalness: .04 },
-      cloth: { color: '#72716a', normalMap: fabric, normalScale: new Vector2(.27, .27), roughness: .92, metalness: 0 },
+      floor: { ...floor, color: '#8a8379', roughness: .66, metalness: .035, aoMapIntensity: .77, envMapIntensity: .27 },
+      wall: { ...concrete, color: '#b7ab9b', roughness: .97, aoMapIntensity: .72, envMapIntensity: .18 },
+      ceiling: { ...concrete, color: '#6d6961', roughness: .96, aoMapIntensity: .38, envMapIntensity: .16 },
+      wood: { ...wood, color: '#9d8575', roughness: .83, aoMapIntensity: .69, metalness: .02, envMapIntensity: .23 },
+      steel: { color: '#65605a', normalMap: steel, normalScale: new Vector2(.11, .11), roughness: .42, metalness: .78 },
+      polished: { color: '#8c8880', normalMap: steel, normalScale: new Vector2(.11, .11), roughness: .34, metalness: .76, envMapIntensity: .51 },
+      black: { color: '#32302b', normalMap: steel, normalScale: new Vector2(.045, .045), roughness: .69, metalness: .25 },
+      cloth: { ...fabric, color: '#8b8479', roughness: .94, metalness: 0 },
     }
   }, [textures])
 }

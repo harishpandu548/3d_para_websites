@@ -36,32 +36,32 @@ const collection: Omit<Product, 'image'>[] = [
   {
     id: 'signal-tee', name: 'Signal Tee', price: 58, area: 'tees', type: 'tee',
     description: 'Heavyweight 260 GSM cotton jersey with a screen-printed signal graphic. Cut boxy, with dropped shoulders and a ribbed crew neck.',
-    sizes, colors: [bone, onyx, moss], position: [-6.0, 1.2, 1.82], rotation: left, height: .78,
+    sizes, colors: [bone, onyx, moss], position: [-6.0, 1.26, 1.82], rotation: left, height: .77,
     graphic: 'signal', camera: [-3.59, 1.71, 1.95],
   },
   {
     id: 'offset-tee', name: 'Offset Tee', price: 64, area: 'tees', type: 'tee',
     description: 'Pigment-dyed cotton with a dry hand and a wide, cropped fit. The oversized Offset print is designed to soften with wear.',
-    sizes, colors: [carbon, bone, clay], position: [-6.0, 1.2, -1.72], rotation: left, height: .78,
+    sizes, colors: [carbon, bone, clay], position: [-6.0, 1.27, -1.72], rotation: left, height: .76,
     graphic: 'offset', camera: [-3.89, 1.71, -.86],
   },
   {
     id: 'core-hoodie', name: 'Core Hoodie', price: 118, area: 'hoodies', type: 'hoodie',
     description: 'A dense brushed-cotton fleece hoodie with rib cuffs, a kangaroo pocket and a double-layer hood. Finished with a small VOID FORM chest print.',
-    sizes, colors: [onyx, alloy, bone], position: [6.0, 1.11, 1.87], rotation: right, height: 1.03,
-    graphic: 'wordmark', camera: [3.85, 1.81, 2.64],
+    sizes, colors: [onyx, alloy, bone], position: [6.0, 1.13, 1.87], rotation: right, height: .95,
+    graphic: 'wordmark', camera: [3.85, 1.73, 2.48],
   },
   {
     id: 'archive-hoodie', name: 'Archive Hoodie', price: 132, area: 'hoodies', type: 'hoodie',
     description: 'Brushed fleece in a relaxed fit with a worn-in pigment wash and an oversized Archive print. The deep rib hem keeps its shape.',
-    sizes, colors: [alloy, clay, onyx], position: [6.0, 1.11, -1.7], rotation: right, height: 1.03,
-    graphic: 'archive', camera: [3.72, 1.81, 1.30],
+    sizes, colors: [alloy, clay, onyx], position: [6.0, 1.14, -1.7], rotation: right, height: .93,
+    graphic: 'archive', camera: [3.72, 1.71, 1.11],
   },
   {
     id: 'transit-jacket', name: 'Transit Bomber', price: 196, area: 'featured', type: 'jacket',
     description: 'A compact nylon flight jacket with brushed hardware, ribbed trims and angled hand pockets. Cut to sit just below the waist.',
-    sizes: ['S', 'M', 'L', 'XL'], colors: [moss, onyx, clay], position: [-1.26, 1.29, -2.85], rotation: .12, height: .80,
-    graphic: 'label', camera: [-.56, 1.80, -.58],
+    sizes: ['S', 'M', 'L', 'XL'], colors: [moss, onyx, clay], position: [.40, 1.20, -4.44], rotation: .08, height: .80,
+    graphic: 'label', camera: [1.38, 1.69, -1.46],
   },
   {
     id: 'field-cap', name: 'Field Cap', price: 42, area: 'accessories', type: 'cap',
@@ -82,11 +82,11 @@ export const productById = Object.fromEntries(products.map(product => [product.i
 export const dollars = (value: number) => `$${value.toFixed(2)}`
 
 export const areas: { id: Area; name: string; title: string; pose: Pose }[] = [
-  { id: 'overview', name: 'Overview', title: 'THE SHOWROOM', pose: { position: [-.21, 1.76, 4.70], target: [.05, 1.90, -4.2], fov: 59 } },
-  { id: 'tees', name: 'T-Shirts', title: 'T-SHIRT DISPLAY', pose: { position: [-2.74, 1.78, 2.25], target: [-5.89, 1.61, -.79], fov: 58 } },
-  { id: 'hoodies', name: 'Hoodies', title: 'HOODIES & OUTERWEAR', pose: { position: [2.72, 1.81, 2.34], target: [5.89, 1.62, -.39], fov: 57 } },
-  { id: 'featured', name: 'Featured', title: 'FEATURED LOOKS', pose: { position: [0, 1.81, .36], target: [0, 1.62, -4.75], fov: 55 } },
-  { id: 'accessories', name: 'Accessories', title: 'ACCESSORIES', pose: { position: [2.06, 1.72, 1.39], target: [4.04, .90, -.51], fov: 54 } },
+  { id: 'overview', name: 'Overview', title: 'THE SHOWROOM', pose: { position: [.88, 1.69, 4.66], target: [.18, 1.86, -4.33], fov: 53 } },
+  { id: 'tees', name: 'T-Shirts', title: 'COTTON JERSEY', pose: { position: [-2.72, 1.70, 2.36], target: [-5.78, 1.63, -.62], fov: 51 } },
+  { id: 'hoodies', name: 'Hoodies', title: 'OUTERWEAR', pose: { position: [2.72, 1.69, 2.34], target: [5.74, 1.63, -.39], fov: 51 } },
+  { id: 'featured', name: 'Featured', title: 'FEATURED LOOKS', pose: { position: [.54, 1.72, .99], target: [.38, 1.63, -4.78], fov: 47 } },
+  { id: 'accessories', name: 'Accessories', title: 'ACCESSORIES', pose: { position: [2.06, 1.69, 1.39], target: [4.04, .95, -.51], fov: 50 } },
 ]
 
 export const overview = areas[0].pose
