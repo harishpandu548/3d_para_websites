@@ -96,10 +96,10 @@ function printTexture(graphic: Product['graphic'], dark: boolean) {
 
 type Textile = RoomMaterials['cloth']
 
-function transferPrint(material: MeshPhysicalMaterial, map: Texture, transform: Matrix4, center: Vector2, size: Vector2) {
+function transferPrint(material: MeshPhysicalMaterial, map: { value: Texture }, transform: Matrix4, center: Vector2, size: Vector2) {
   material.customProgramCacheKey = () => 'void-form-fabric-print-v2'
   material.onBeforeCompile = shader => {
-    shader.uniforms.printMap = { value: map }
+    shader.uniforms.printMap = map
     shader.uniforms.printTransform = { value: transform }
     shader.uniforms.printCenter = { value: center }
     shader.uniforms.printSize = { value: size }
@@ -129,12 +129,13 @@ function transferPrint(material: MeshPhysicalMaterial, map: Texture, transform: 
   }
 }
 
-export function createGarment(source: Group, type: Garment, height: number, color: string, graphic: Product['graphic'] | undefined, textile: Textile, cut = cutDefaults[type]) {
+function createGarment(source: Group, type: Garment, height: number, graphic: Product['graphic'] | undefined, textile: Textile, cut: Cut) {
   const garment = source.clone(true)
   garment.updateMatrixWorld(true)
   const extent = new Box3().setFromObject(garment)
   const center = extent.getCenter(new Vector3())
-  const tint = new Color(color)
+  const tint = new Color()
+  const sheen = new Color('#e3d8c7')
   const asset = assetDefs[cut]
   const scale = height / (extent.max.y - extent.min.y)
   const placement = new Matrix4().makeScale(scale * asset.width, scale, scale)
@@ -145,8 +146,9 @@ export function createGarment(source: Group, type: Garment, height: number, colo
   normalized.add(garment)
   part.add(normalized)
 
-  const dyed: MeshPhysicalMaterial[] = []
-  const ink = graphic ? printTexture(graphic, tint.getHSL({ h: 0, s: 0, l: 0 }).l < .46) : undefined
+  const dyed: { material: MeshPhysicalMaterial; ribbed: boolean }[] = []
+  const ink = graphic ? { value: printTexture(graphic, false) } : undefined
+  const nylon = type === 'jacket' || type === 'bag'
   const printCenter = new Vector2(type === 'jacket' ? height * .18 : 0, height * (type === 'bag' ? .36 : type === 'cap' ? .59 : .66))
   const printWidth = height * (graphic === 'label' ? .22 : type === 'cap' ? .49 : .52)
   const printHeight = height * (graphic === 'label' ? .14 : type === 'hoodie' ? .28 : .39)
@@ -157,9 +159,7 @@ export function createGarment(source: Group, type: Garment, height: number, colo
     const original = mesh.material as MeshStandardMaterial
     if (!asset.fabric.test(original.name) || /^s?_?(zipper|pull)/.test(mesh.name)) return
 
-    const nylon = type === 'jacket' || type === 'bag'
     const material = new MeshPhysicalMaterial({
-      color: tint,
       map: textile.map,
       normalMap: original.normalMap ?? textile.normalMap,
       normalScale: new Vector2(original.normalMap ? .56 : .29, original.normalMap ? .56 : .29),
@@ -169,26 +169,28 @@ export function createGarment(source: Group, type: Garment, height: number, colo
       aoMapIntensity: .92,
       metalness: 0,
       sheen: nylon ? .08 : .21,
-      sheenColor: tint.clone().lerp(new Color('#e3d8c7'), nylon ? .12 : .19),
       sheenRoughness: .96,
       specularIntensity: nylon ? .24 : .11,
       envMapIntensity: .39,
       side: original.side,
     })
-    if (/rib|cuff/i.test(original.name)) material.color.multiplyScalar(.86)
     if (ink) transferPrint(material, ink, placement.clone().multiply(mesh.matrixWorld), printCenter, new Vector2(printWidth, printHeight))
     mesh.material = material
-    dyed.push(material)
+    dyed.push({ material, ribbed: /rib|cuff/i.test(original.name) })
   })
   return {
     part,
-    highlight(active: boolean) {
-      for (const material of dyed) {
+    tint(color: string, highlighted: boolean) {
+      tint.set(color)
+      if (ink && graphic) ink.value = printTexture(graphic, tint.getHSL({ h: 0, s: 0, l: 0 }).l < .46)
+      for (const { material, ribbed } of dyed) {
+        material.color.copy(tint).multiplyScalar(ribbed ? .86 : 1)
+        material.sheenColor.copy(tint).lerp(sheen, nylon ? .12 : .19)
         material.emissive.copy(tint)
-        material.emissiveIntensity = active ? .045 : 0
+        material.emissiveIntensity = highlighted ? .045 : 0
       }
     },
-    dispose() { dyed.forEach(material => material.dispose()) },
+    dispose() { dyed.forEach(({ material }) => material.dispose()) },
   }
 }
 
@@ -198,13 +200,13 @@ export const GarmentModel = memo(function GarmentModel({ type, cut, color, heigh
   const modelCut = cut && cut in assetDefs ? cut as Cut : cutDefaults[type]
   const { scene } = useLoader(GLTFLoader, modelURLs[modelCut])
   const invalidate = useThree(state => state.invalidate)
-  const garment = useMemo(() => createGarment(scene, type, height, color, graphic, textile, modelCut), [scene, type, height, color, graphic, textile, modelCut])
+  const garment = useMemo(() => createGarment(scene, type, height, graphic, textile, modelCut), [scene, type, height, graphic, textile, modelCut])
   useLayoutEffect(() => () => garment.dispose(), [garment])
-  useLayoutEffect(() => { garment.highlight(highlighted); invalidate() }, [garment, highlighted, invalidate])
+  useLayoutEffect(() => { garment.tint(color, highlighted); invalidate() }, [garment, color, highlighted, invalidate])
   return <primitive object={garment.part} />
 })
 
-export function Merchandise({ textile, selection, color, hovered }: {
+export const Merchandise = memo(function Merchandise({ textile, selection, color, hovered }: {
   textile: Textile; selection?: string; color?: string; hovered?: string
 }) {
   return products.map(product => (
@@ -213,4 +215,4 @@ export function Merchandise({ textile, selection, color, hovered }: {
         color={product.id === selection && color ? color : product.colors[0].hex} highlighted={product.id === hovered} />
     </group>
   ))
-}
+})

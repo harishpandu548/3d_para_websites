@@ -93,7 +93,7 @@ h1, h2, h3, p { margin: 0; }
   width: 21px; height: 21px; border: 1px solid #eee4ce9c; border-radius: 50%; background: #27241a92; color: #eee4ce;
   box-shadow: 0 1px 5px #0006; transition: color .18s, background .18s, border-color .18s; z-index: 0;
 }
-.scene-markers[data-enabled="false"] .marker, .marker:not([data-visible="true"]) { visibility: hidden; pointer-events: none; }
+.scene-markers:is([data-enabled="false"], [data-moving="true"]) .marker, .marker:not([data-visible="true"]) { visibility: hidden; pointer-events: none; }
 .marker:hover, .marker:focus-visible, .marker[data-hovered="true"] { color: #242519; background: #e9edbe; border-color: #e9edbe; z-index: 1; }
 .marker-label {
   position: absolute; right: 28px; top: 50%; transform: translateY(-50%) translateX(4px); display: grid; text-align: left; gap: 4px;

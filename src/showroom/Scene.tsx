@@ -1,5 +1,5 @@
-import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { Component, Suspense, memo, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Canvas, useLoader, useThree } from '@react-three/fiber'
+import { Component, Suspense, memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AgXToneMapping, EquirectangularReflectionMapping, Object3D, PCFShadowMap, RectAreaLight, TextureLoader } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
@@ -10,6 +10,7 @@ import { CameraRig, introStart, type Controls } from './camera'
 import { roomMaps, useRoomMaterials } from './materials'
 import { Merchandise, modelURLs } from './merchandise'
 import { fixtureURLs } from './fixtures'
+import { ViewportRenderer } from './ViewportRenderer'
 
 const hdr = '/textures/studio.hdr'
 RectAreaLightUniformsLib.init()
@@ -47,7 +48,7 @@ function Bounce({ position, at, size, intensity, color }: {
 
 const Lighting = memo(function Lighting() {
   const studio = useLoader(RGBELoader, hdr)
-  const { scene } = useThree()
+  const scene = useThree(state => state.scene)
   useLayoutEffect(() => {
     studio.mapping = EquirectangularReflectionMapping
     scene.environment = studio
@@ -75,29 +76,25 @@ type Props = {
   onReady: () => void
   onFail: () => void
   markerNodes: Map<string, HTMLButtonElement>
+  markerLayer: RefObject<HTMLDivElement | null>
+  markersEnabled: boolean
   hovered?: string
   selection?: string
   color?: string
 }
 
-function Interior({ assign, onReady, markerNodes, hovered, selection, color }: Omit<Props, 'onFail'>) {
+function Interior({ assign, onReady, onFail, onWarmed, markerNodes, markerLayer, markersEnabled, hovered, selection, color }: Props & {
+  onWarmed: () => void
+}) {
   const mats = useRoomMaterials()
-  const frames = useRef(0)
-  const { invalidate, gl } = useThree()
-  useFrame(() => {
-    if (frames.current >= 2) return
-    if (++frames.current === 1) invalidate()
-    else {
-      gl.shadowMap.autoUpdate = false
-      requestAnimationFrame(onReady)
-    }
-  })
+  const cameraMoving = useRef(false)
   return <>
     <color attach="background" args={['#322c27']} />
     <Lighting />
     <ShowroomArchitecture mats={mats} />
     <Merchandise textile={mats.cloth} selection={selection} color={color} hovered={hovered} />
-    <CameraRig assign={assign} markerNodes={markerNodes} />
+    <CameraRig assign={assign} markerNodes={markerNodes} markerLayer={markerLayer} markersEnabled={markersEnabled} cameraMoving={cameraMoving} />
+    <ViewportRenderer moving={cameraMoving} onWarmed={onWarmed} onReady={onReady} onFail={onFail} />
   </>
 }
 
@@ -111,16 +108,18 @@ class SceneBoundary extends Component<{ children: ReactNode; onFail: () => void 
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function Scene({ onFail, ...props }: Props) {
+export const Scene = memo(function Scene({ onFail, ...props }: Props) {
+  const [warmed, setWarmed] = useState(false)
+  const onWarmed = useMemo(() => () => setWarmed(true), [])
   return <SceneBoundary onFail={onFail}>
     <Canvas camera={{ position: introStart.position, fov: introStart.fov, near: .095, far: 36 }}
-      dpr={[1, 1.6]} frameloop="demand" shadows={{ type: PCFShadowMap }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      dpr={[1, 1.6]} frameloop={warmed ? 'demand' : 'never'} shadows={{ type: PCFShadowMap }}
+      gl={{ alpha: false, antialias: true, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
         gl.toneMapping = AgXToneMapping
         gl.toneMappingExposure = 1.02
       }}>
-      <Suspense fallback={null}><Interior {...props} /></Suspense>
+      <Suspense fallback={null}><Interior {...props} onFail={onFail} onWarmed={onWarmed} /></Suspense>
     </Canvas>
   </SceneBoundary>
-}
+})

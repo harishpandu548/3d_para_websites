@@ -1,12 +1,13 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import gsap from 'gsap'
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Box3, CatmullRomCurve3, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Vector2, Vector3, type Mesh, type Object3D } from 'three'
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { Box3, CatmullRomCurve3, CurvePath, LineCurve3, MathUtils, Matrix4, PerspectiveCamera, QuadraticBezierCurve3, Quaternion, Raycaster, Vector2, Vector3, type Mesh, type Object3D } from 'three'
 import { overview, productById, products, type Point, type Pose, type Product } from '../catalog'
 
 export type Controls = {
   fly: (pose: Pose, seconds?: number, done?: () => void) => void
   cut: (pose: Pose) => void
+  interrupt: () => void
+  setDragging: (active: boolean) => void
   drag: (dx: number, dy: number) => void
   snapshot: () => Pose
   pick: (clientX: number, clientY: number) => Product | undefined
@@ -63,15 +64,25 @@ function travelPath(start: Vector3, end: Vector3) {
   if (Array.from({ length: 72 }, (_, i) => curve.getPoint(i / 71)).every(clear)) {
     return (t: number, out: Vector3) => curve.getPointAt(t, out)
   }
-  return (t: number, out: Vector3) => {
-    let offset = t * distance[1]
-    for (let i = 1; i < path.length; i++) {
-      const length = path[i - 1].distanceTo(path[i])
-      if (offset <= length || i === path.length - 1) return out.lerpVectors(path[i - 1], path[i], Math.min(1, offset / length))
-      offset -= length
+  const rounded = new CurvePath<Vector3>()
+  let previousPoint = start
+  for (let i = 1; i < path.length - 1; i++) {
+    const corner = path[i]
+    const radius = Math.min(.32, corner.distanceTo(path[i - 1]) * .3, corner.distanceTo(path[i + 1]) * .3)
+    const entry = corner.clone().addScaledVector(path[i - 1].clone().sub(corner).normalize(), radius)
+    const exit = corner.clone().addScaledVector(path[i + 1].clone().sub(corner).normalize(), radius)
+    const bend = new QuadraticBezierCurve3(entry, corner, exit)
+    if (bend.getPoints(12).every(clear)) {
+      rounded.add(new LineCurve3(previousPoint, entry))
+      rounded.add(bend)
+      previousPoint = exit
+    } else {
+      rounded.add(new LineCurve3(previousPoint, corner))
+      previousPoint = corner
     }
-    return out.copy(end)
   }
+  rounded.add(new LineCurve3(previousPoint, end))
+  return (t: number, out: Vector3) => out.copy(rounded.getPoint(t))
 }
 
 export const introStart: Pose = { position: [.76, 1.82, 6.03], target: [-.49, 1.83, -4.8], fov: 53 }
@@ -92,19 +103,45 @@ function productOwner(object: Object3D | null): string | undefined {
   return object?.userData.productId
 }
 
-export function CameraRig({ assign, markerNodes }: {
-  assign: (controls: Controls) => void; markerNodes: Map<string, HTMLButtonElement>
+type Flight = {
+  elapsed: number
+  duration: number
+  path: ReturnType<typeof travelPath>
+  from: Quaternion
+  to: Quaternion
+  startFov: number
+  endFov: number
+  done?: () => void
+}
+
+const lookEpsilon = .00035
+
+export function CameraRig({ assign, markerNodes, markerLayer, markersEnabled, cameraMoving }: {
+  assign: (controls: Controls) => void
+  markerNodes: Map<string, HTMLButtonElement>
+  markerLayer: RefObject<HTMLDivElement | null>
+  markersEnabled: boolean
+  cameraMoving: RefObject<boolean>
 }) {
-  const { camera: base, scene, gl, invalidate } = useThree()
-  const camera = base as PerspectiveCamera
-  const rig = useMemo(() => ({ yaw: 0, pitch: 0, desiredYaw: 0, desiredPitch: 0, moving: false, tween: null as gsap.core.Tween | null }), [])
+  const camera = useThree(state => state.camera) as PerspectiveCamera
+  const scene = useThree(state => state.scene)
+  const gl = useThree(state => state.gl)
+  const invalidate = useThree(state => state.invalidate)
+  const rig = useMemo(() => ({
+    yaw: 0, pitch: 0, desiredYaw: 0, desiredPitch: 0, dragging: false,
+    flight: null as Flight | null, animating: false, markersDirty: true, width: 0, height: 0,
+  }), [])
   const projected = useMemo(() => new Vector3(), [])
   const facing = useMemo(() => new Vector3(), [])
   const anchor = useMemo(() => new Vector3(), [])
   const occlusion = useRef<(direction: Vector3, distance: number, id: string) => boolean>(() => false)
 
   useLayoutEffect(() => {
-    const direction = new Vector3()
+    rig.markersDirty = true
+    invalidate()
+  }, [markersEnabled, invalidate, rig])
+
+  useLayoutEffect(() => {
     const ray = new Raycaster()
     const cursor = new Vector2()
     const roots = products.flatMap(product => {
@@ -131,26 +168,24 @@ export function CameraRig({ assign, markerNodes }: {
       }
       return false
     }
-    function angles() {
-      camera.getWorldDirection(direction)
-      rig.yaw = rig.desiredYaw = Math.atan2(direction.x, -direction.z)
-      rig.pitch = rig.desiredPitch = Math.asin(direction.y)
-    }
-    function stop() {
-      rig.tween?.kill()
-      rig.moving = false
+    function interrupt() {
+      rig.flight = null
+      camera.getWorldDirection(facing)
+      rig.yaw = rig.desiredYaw = Math.atan2(facing.x, -facing.z)
+      rig.pitch = rig.desiredPitch = Math.asin(facing.y)
+      rig.markersDirty = true
+      invalidate()
     }
     function cut(pose: Pose) {
-      stop()
       camera.position.set(...pose.position)
       camera.lookAt(...pose.target)
       camera.fov = pose.fov
       camera.updateProjectionMatrix()
-      angles()
-      invalidate()
+      interrupt()
     }
     function fly(pose: Pose, seconds = 1.52, done?: () => void) {
-      stop()
+      interrupt()
+      rig.dragging = false
       if (seconds === 0) {
         cut(pose)
         done?.()
@@ -158,42 +193,36 @@ export function CameraRig({ assign, markerNodes }: {
       }
       const position = new Vector3(...pose.position)
       const target = new Vector3(...pose.target)
-      const rotation = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(position, target, up))
-      const startRotation = camera.quaternion.clone()
-      const startFov = camera.fov
-      const path = travelPath(camera.position.clone(), position)
-      const progress = { value: 0 }
-      rig.moving = true
-      rig.tween = gsap.to(progress, {
-        value: 1, duration: seconds, ease: 'power2.inOut',
-        onUpdate() {
-          const t = progress.value
-          path(t, camera.position)
-          camera.quaternion.slerpQuaternions(startRotation, rotation, t)
-          camera.fov = MathUtils.lerp(startFov, pose.fov, t)
-          camera.updateProjectionMatrix()
-          invalidate()
-        },
-        onComplete() {
-          rig.moving = false
-          angles()
-          done?.()
-        },
-      })
+      rig.flight = {
+        elapsed: 0,
+        duration: seconds,
+        path: travelPath(camera.position.clone(), position),
+        from: camera.quaternion.clone(),
+        to: new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(position, target, up)),
+        startFov: camera.fov,
+        endFov: pose.fov,
+        done,
+      }
+      invalidate()
+    }
+    function setDragging(active: boolean) {
+      rig.dragging = active
+      invalidate()
     }
     function drag(dx: number, dy: number) {
-      if (rig.moving) return
+      if (rig.flight) return
       rig.desiredYaw -= dx * .0041
       rig.desiredPitch = MathUtils.clamp(rig.desiredPitch + dy * .0039, -.79, .67)
       invalidate()
     }
     function snapshot(): Pose {
+      const direction = new Vector3()
       camera.getWorldDirection(direction)
       direction.multiplyScalar(3).add(camera.position)
       return { position: camera.position.toArray() as Point, target: direction.toArray() as Point, fov: camera.fov }
     }
     function pick(clientX: number, clientY: number) {
-      if (rig.moving) return
+      if (rig.flight || rig.dragging || rig.animating) return
       const rect = gl.domElement.getBoundingClientRect()
       cursor.set((clientX - rect.left) / rect.width * 2 - 1, -(clientY - rect.top) / rect.height * 2 + 1)
       ray.setFromCamera(cursor, camera)
@@ -203,23 +232,66 @@ export function CameraRig({ assign, markerNodes }: {
       if (id && !occlusion.current(ray.ray.direction, hit.distance, id)) return productById[id]
     }
     cut(introStart)
-    assign({ fly, cut, drag, snapshot, pick })
-    return stop
-  }, [assign, camera, gl, invalidate, rig, scene])
+    assign({ fly, cut, interrupt, setDragging, drag, snapshot, pick })
+    return () => { rig.flight = null }
+  }, [assign, camera, facing, gl, invalidate, rig, scene])
 
   useFrame(({ size }, delta) => {
-    if (!rig.moving && Math.abs(rig.desiredYaw - rig.yaw) + Math.abs(rig.desiredPitch - rig.pitch) > .00013) {
-      const dt = Math.min(delta, .09)
-      rig.yaw = MathUtils.damp(rig.yaw, rig.desiredYaw, 15, dt)
-      rig.pitch = MathUtils.damp(rig.pitch, rig.desiredPitch, 15, dt)
+    const flight = rig.flight
+    const turning = rig.yaw !== rig.desiredYaw || rig.pitch !== rig.desiredPitch
+    const starting = !rig.animating
+    const dt = starting ? 1 / 60 : Math.min(delta, .05)
+    rig.animating = Boolean(flight || turning)
+    if (flight) {
+      flight.elapsed = Math.min(flight.duration, flight.elapsed + dt)
+      const t = MathUtils.smootherstep(flight.elapsed, 0, flight.duration)
+      flight.path(t, camera.position)
+      camera.quaternion.slerpQuaternions(flight.from, flight.to, t)
+      if (flight.startFov !== flight.endFov) {
+        camera.fov = MathUtils.lerp(flight.startFov, flight.endFov, t)
+        camera.updateProjectionMatrix()
+      }
+      rig.markersDirty = true
+      if (flight.elapsed < flight.duration) invalidate()
+      else {
+        rig.flight = null
+        camera.getWorldDirection(facing)
+        rig.yaw = rig.desiredYaw = Math.atan2(facing.x, -facing.z)
+        rig.pitch = rig.desiredPitch = Math.asin(facing.y)
+        rig.animating = false
+        flight.done?.()
+      }
+    } else if (turning) {
+      rig.yaw = MathUtils.damp(rig.yaw, rig.desiredYaw, 17, dt)
+      rig.pitch = MathUtils.damp(rig.pitch, rig.desiredPitch, 17, dt)
+      if (Math.abs(rig.desiredYaw - rig.yaw) + Math.abs(rig.desiredPitch - rig.pitch) < lookEpsilon) {
+        rig.yaw = rig.desiredYaw
+        rig.pitch = rig.desiredPitch
+        rig.animating = false
+      }
       const level = Math.cos(rig.pitch)
       facing.set(Math.sin(rig.yaw) * level, Math.sin(rig.pitch), -Math.cos(rig.yaw) * level).add(camera.position)
       camera.lookAt(facing)
-      invalidate()
+      rig.markersDirty = true
+      if (rig.animating) invalidate()
+    }
+
+    const moving = rig.animating || rig.dragging
+    cameraMoving.current = moving
+    const layer = markerLayer.current
+    const motion = moving ? 'true' : 'false'
+    if (layer && layer.dataset.moving !== motion) layer.dataset.moving = motion
+    if (moving || !markersEnabled) return
+    if (!rig.markersDirty && rig.width === size.width && rig.height === size.height) return
+    rig.markersDirty = false
+    rig.width = size.width
+    rig.height = size.height
+    if (!layer) {
+      rig.markersDirty = true
+      return
     }
     camera.updateMatrixWorld()
     camera.getWorldDirection(facing)
-    if (rig.moving) return
     const visible: { marker: HTMLButtonElement; x: number; y: number; distance: number }[] = []
     for (const product of products) {
       const marker = markerNodes.get(product.id)

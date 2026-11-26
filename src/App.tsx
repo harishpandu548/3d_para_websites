@@ -17,6 +17,7 @@ function App() {
   const bag = useBag()
   const rig = useRef<Controls | null>(null)
   const markerNodes = useRef(new Map<string, HTMLButtonElement>())
+  const markerLayer = useRef<HTMLDivElement>(null)
   const [fonts, setFonts] = useState(false)
   const [phase, setPhase] = useState<Phase>('loading')
   const phaseRef = useRef<Phase>('loading')
@@ -38,6 +39,8 @@ function App() {
   const lastPose = useRef<Pose | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const gesture = useRef<{ id: number; x: number; y: number; startX: number; startY: number; dragged: boolean } | null>(null)
+  const hoverPoint = useRef({ x: 0, y: 0 })
+  const hoverFrame = useRef<number | null>(null)
   const pressedMarker = useRef<{ x: number; y: number } | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const shop = useRef<HTMLButtonElement>(null)
@@ -62,6 +65,7 @@ function App() {
     return () => {
       DefaultLoadingManager.onProgress = () => {}
       clearTimeout(toastTimer.current)
+      if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current)
     }
   }, [])
 
@@ -79,18 +83,19 @@ function App() {
     }
   }, [changePhase])
   const fail = useCallback(() => changePhase('unavailable'), [changePhase])
-  const finishIntro = () => {
+  const finishIntro = (resetView = true) => {
     skip.current = true
     setSkipRequested(true)
     if (phaseRef.current === 'intro') {
-      rig.current?.cut(overview)
+      if (resetView) rig.current?.cut(overview)
+      else rig.current?.interrupt()
       changePhase('explore')
     }
   }
 
   function goTo(id: Area) {
     if (!sceneReady) return
-    if (phaseRef.current === 'intro') finishIntro()
+    if (phaseRef.current === 'intro') finishIntro(false)
     setArea(id)
     setShopOpen(false)
     setPanelOpen(false)
@@ -104,7 +109,7 @@ function App() {
 
   function inspect(product: Product) {
     if (!sceneReady || moving || selected || bagOpen || creditsOpen) return
-    if (phaseRef.current === 'intro') finishIntro()
+    if (phaseRef.current === 'intro') finishIntro(false)
     lastPose.current = rig.current?.snapshot() ?? overview
     const focused = document.activeElement
     lastFocus.current = focused instanceof HTMLElement && focused.closest('.shop-menu') ? shop.current
@@ -168,10 +173,25 @@ function App() {
     return () => window.removeEventListener('keydown', onEscape)
   })
 
+  const markerEnabled = phase === 'explore' && !selected && !moving && !dragging && !shopOpen && !bagOpen && !creditsOpen
+  useEffect(() => {
+    if (markerEnabled || hoverFrame.current === null) return
+    cancelAnimationFrame(hoverFrame.current)
+    hoverFrame.current = null
+  }, [markerEnabled])
+
+  function cancelHover() {
+    if (hoverFrame.current !== null) {
+      cancelAnimationFrame(hoverFrame.current)
+      hoverFrame.current = null
+    }
+  }
+
   function down(event: PointerEvent<HTMLDivElement>) {
     if (!sceneReady || selected || moving || bagOpen || creditsOpen || event.button !== 0) return
-    if (phaseRef.current === 'intro') finishIntro()
+    if (phaseRef.current === 'intro') finishIntro(false)
     if (shopOpen) setShopOpen(false)
+    cancelHover()
     stage.current?.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, dragged: false }
@@ -179,24 +199,34 @@ function App() {
   function move(event: PointerEvent<HTMLDivElement>) {
     const input = gesture.current
     if (input && input.id === event.pointerId) {
-      if (!input.dragged && Math.hypot(event.clientX - input.startX, event.clientY - input.startY) >= 5) {
+      if (!input.dragged) {
+        if (Math.hypot(event.clientX - input.startX, event.clientY - input.startY) < 5) return
         input.dragged = true
+        rig.current?.setDragging(true)
         setDragging(true)
         setHovered(undefined)
       }
-      if (input.dragged) rig.current?.drag(event.clientX - input.x, event.clientY - input.y)
+      rig.current?.drag(event.clientX - input.x, event.clientY - input.y)
       input.x = event.clientX
       input.y = event.clientY
-    } else if (phase === 'explore' && !selected && !moving && !bagOpen && !shopOpen && !creditsOpen) {
-      setHovered(rig.current?.pick(event.clientX, event.clientY)?.id)
+    } else if (!input && markerEnabled) {
+      hoverPoint.current.x = event.clientX
+      hoverPoint.current.y = event.clientY
+      hoverFrame.current ??= requestAnimationFrame(() => {
+        hoverFrame.current = null
+        const { x, y } = hoverPoint.current
+        setHovered(rig.current?.pick(x, y)?.id)
+      })
     }
   }
   function end(event: PointerEvent<HTMLDivElement>, cancelled = false) {
     const input = gesture.current
     if (!input || input.id !== event.pointerId) return
     gesture.current = null
-    setDragging(false)
-    if (!cancelled && !input.dragged) {
+    if (input.dragged) {
+      rig.current?.setDragging(false)
+      setDragging(false)
+    } else if (!cancelled) {
       const product = rig.current?.pick(event.clientX, event.clientY)
       if (product) inspect(product)
     }
@@ -211,7 +241,6 @@ function App() {
     if (event.key.toLowerCase() === 'r') goTo('overview')
   }
 
-  const markerEnabled = phase === 'explore' && !selected && !moving && !dragging && !shopOpen && !bagOpen && !creditsOpen
   const showCaption = sceneReady && !selected && !bagOpen && !dragging
 
   return <main className={`experience phase-${phase}`} style={{ '--accent': brand.accent } as React.CSSProperties}>
@@ -239,13 +268,14 @@ function App() {
         ref={stage} tabIndex={0} aria-label="3D view. Drag or use the arrow keys to look around. Press R to reset."
         onPointerDown={down} onPointerMove={move} onPointerUp={event => end(event)}
         onPointerCancel={event => end(event, true)} onLostPointerCapture={event => end(event, true)}
-        onPointerLeave={() => { if (!gesture.current) setHovered(undefined) }} onKeyDown={keyboard}>
+        onPointerLeave={() => { cancelHover(); if (!gesture.current) setHovered(undefined) }} onKeyDown={keyboard}>
         {fonts && <Scene assign={assign} onReady={ready} onFail={fail} markerNodes={markerNodes.current}
+          markerLayer={markerLayer} markersEnabled={markerEnabled}
           hovered={hovered} selection={selected?.id} color={variant?.hex} />}
       </div>
       <div className="scene-shade" aria-hidden="true" />
 
-      <div className="scene-markers" data-enabled={markerEnabled}>
+      <div className="scene-markers" ref={markerLayer} data-enabled={markerEnabled}>
         {products.map(product => <button type="button" key={product.id} data-area={product.area} className="marker"
           tabIndex={markerEnabled ? 0 : -1} aria-label={`Inspect ${product.name}`} data-hovered={hovered === product.id}
           ref={node => {
@@ -271,7 +301,7 @@ function App() {
         </motion.div>}
       </AnimatePresence>
       {sceneReady && !selected && !bagOpen && <div className="drag-hint"><Move size={15} /> <span>Drag to explore</span></div>}
-      {phase === 'intro' && <button type="button" className="skip in-scene" onClick={finishIntro}>Skip intro</button>}
+      {phase === 'intro' && <button type="button" className="skip in-scene" onClick={() => finishIntro()}>Skip intro</button>}
 
       <AnimatePresence>
         {shopOpen && <motion.nav className="shop-menu" id="shop-menu" aria-label="Shop the collection"
@@ -335,7 +365,7 @@ function App() {
         {phase === 'loading' ? <div className="loader-status">
           <div className="loader-meta"><span>Preparing showroom</span><output>{String(loadPercent).padStart(2, '0')}%</output></div>
           <div className="progress" role="progressbar" aria-label="Showroom assets" aria-valuenow={loadPercent}><span style={{ width: `${loadPercent}%` }} /></div>
-          <button type="button" className="skip" aria-pressed={skipRequested} onClick={finishIntro}>
+          <button type="button" className="skip" aria-pressed={skipRequested} onClick={() => finishIntro()}>
             {skipRequested ? 'Intro will be skipped' : 'Skip intro'}
           </button>
         </div> : <div className="loader-status unavailable">
