@@ -29,10 +29,12 @@ function createJewelry(scene: Group, height: number) {
     mesh.castShadow = mesh.receiveShadow = true
     const original = mesh.material as MeshStandardMaterial
     if (original.name === 'Diamond') {
+      // No transmission: real glass refraction forces an extra full-scene render pass every
+      // frame it's visible. Every other glass-like surface in this project (the wired-glass
+      // lens in fixtures.tsx) avoids it the same way, with reflections carrying the sparkle instead.
       const gem = new MeshPhysicalMaterial({
-        color: '#fbfdff', metalness: 0, roughness: .025, transmission: 1, ior: 2.42,
-        thickness: .012, attenuationColor: '#eef6ff', attenuationDistance: 1.4,
-        clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.8, specularIntensity: 1,
+        color: '#fbfdff', metalness: .06, roughness: .02,
+        clearcoat: 1, clearcoatRoughness: .02, envMapIntensity: 2.4, specularIntensity: 1, reflectivity: 1,
       })
       mesh.material = gem
       created.push(gem)
