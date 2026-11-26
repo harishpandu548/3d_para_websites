@@ -95,7 +95,7 @@ function Interior({ assign, onReady, onFail, onWarmed, markerNodes, markerLayer,
     <ShowroomArchitecture mats={mats} />
     <Merchandise textile={mats.cloth} selection={selection} color={color} hovered={hovered} />
     <CameraRig assign={assign} markerNodes={markerNodes} markerLayer={markerLayer} markersEnabled={markersEnabled} cameraMoving={cameraMoving} />
-    <ViewportRenderer moving={cameraMoving} onWarmed={onWarmed} onReady={onReady} onFail={onFail} />
+    <ViewportRenderer onWarmed={onWarmed} onReady={onReady} onFail={onFail} />
   </>
 }
 
