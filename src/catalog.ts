@@ -79,6 +79,12 @@ const collection: Omit<Product, 'image'>[] = [
     camera: [-3.80, 1.71, -4.15],
   },
   {
+    id: 'plain-tshirt', name: 'Plain Tee', price: 54, area: 'tees', type: 'tee',
+    description: 'An unprinted crew tee in soft jersey, cut simple and boxy for layering under the heavier pieces.',
+    sizes, colors: [bone, onyx, carbon], position: [-6.0, 1.25, -5.00], rotation: left, height: .75,
+    camera: [-3.80, 1.71, -4.60],
+  },
+  {
     id: 'core-hoodie', name: 'Core Hoodie', price: 118, area: 'hoodies', type: 'hoodie',
     description: 'A dense brushed-cotton fleece hoodie with rib cuffs, a kangaroo pocket and a double-layer hood. Finished with a small VOID FORM chest print.',
     sizes, colors: [onyx, alloy, bone], position: [6.0, 1.13, 1.87], rotation: right, height: .95,
@@ -135,8 +141,14 @@ const collection: Omit<Product, 'image'>[] = [
   {
     id: 'transit-jacket', name: 'Transit Bomber', price: 196, area: 'featured', type: 'jacket',
     description: 'A compact nylon flight jacket with brushed hardware, ribbed trims and angled hand pockets. Cut to sit just below the waist.',
-    sizes: ['S', 'M', 'L', 'XL'], colors: [moss, onyx, clay], position: [.40, 1.20, -4.44], rotation: .08, height: .80,
+    sizes: ['S', 'M', 'L', 'XL'], colors: [moss, onyx, clay], position: [.40, .75, -4.44], rotation: .08, height: .80,
     graphic: 'label', camera: [1.38, 1.69, -1.46],
+  },
+  {
+    id: 'shell-jacket', name: 'Shell Jacket', price: 212, area: 'featured', type: 'jacket',
+    description: 'A navy technical shell jacket with a full front zip, ribbed collar and cuffs, and angled zip pockets.',
+    sizes: ['S', 'M', 'L', 'XL'], colors: [onyx, alloy, moss], position: [2.60, 1.20, -4.42], rotation: -.18, height: .76,
+    camera: [1.55, 1.70, -1.60],
   },
   {
     id: 'field-cap', name: 'Field Cap', price: 42, area: 'accessories', type: 'cap',
@@ -173,6 +185,18 @@ const collection: Omit<Product, 'image'>[] = [
     description: 'A single archival piece pulled straight from scan, print and all, and kept exactly as found rather than remade in-house.',
     sizes: ['One size'], colors: [{ name: 'As scanned', hex: '#aeada3' }], position: [4.0, 1.75, -.90], rotation: .4, height: .80,
     camera: [2.60, 1.65, .30],
+  },
+  {
+    id: 'sunglasses-field', name: 'Field Sunglasses', price: 86, area: 'accessories', type: 'relic',
+    description: 'A single found pair kept exactly as scanned, with its own frame finish and lens tint rather than ours.',
+    sizes: ['One size'], colors: [{ name: 'As scanned', hex: '#aeada3' }], position: [3.55, 1.00, -.50], rotation: .3, height: .055,
+    camera: [2.45, 1.55, .40],
+  },
+  {
+    id: 'shoe-street', name: 'Street Shoe', price: 118, area: 'accessories', type: 'relic',
+    description: 'A single found pair kept exactly as scanned, with its own colourway and branding rather than ours.',
+    sizes: ['One size'], colors: [{ name: 'As scanned', hex: '#aeada3' }], position: [2.55, 0, 1.3], rotation: -.2, height: .12,
+    camera: [1.45, 1.40, 1.9],
   },
   {
     id: 'signal-ring', name: 'Signal Ring', price: 890, area: 'accessories', type: 'ring',

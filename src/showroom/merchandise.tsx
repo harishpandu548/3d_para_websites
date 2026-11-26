@@ -31,6 +31,8 @@ const assetDefs = {
   cable: { file: 'garment-sweater', fabric: /^Cable_Cream$/, width: 1 },
   knit: { file: 'garment-cardigan', fabric: /^Knit_Mustard$/, width: 1 },
   flannel: { file: 'garment-flannel-shirt', fabric: /^Flannel_Red$/, width: 1 },
+  shell: { file: 'jacket', fabric: /^tex_jacket$/, width: 1 },
+  plain: { file: 'tshirt', fabric: /^lambert1$/, width: 1 },
   bucket: { file: 'bucket-hat', fabric: /^Canvas_Khaki$/, width: 1 },
   messenger: { file: 'messenger-bag', fabric: /^Canvas_(Charcoal|Olive)$/, width: 1 },
 } as const
@@ -38,19 +40,25 @@ type Cut = keyof typeof assetDefs
 // 'ring' and 'relic' never reach GarmentModel (Merchandise renders them via JewelryModel/StaticModel instead); their entries below only satisfy Record's exhaustiveness.
 const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag', pants: 'cargo', ring: 'cargo', relic: 'cargo' }
 
-export const relicURLs = { shirt: '/models/relic-shirt.glb' } as const
+export const relicURLs = {
+  shirt: '/models/relic-shirt.glb',
+  sunglasses: '/models/sunglasses.glb',
+  shoe: '/models/shoe.glb',
+} as const
 type RelicCut = keyof typeof relicURLs
 
-// Keeps the source model's own materials untouched (no fabric re-tint, no print overlay) for a one-off
-// piece whose exact scanned appearance is the point, unlike every other GarmentModel cut.
-function createRelic(scene: Group, height: number) {
+// Keeps the source model's own materials untouched (no fabric re-tint, no print overlay) for pieces
+// whose exact scanned/found appearance is the point, unlike every other GarmentModel cut.
+// anchor 'top' hangs the piece below the group origin (a hook point); 'bottom' rests it on a surface.
+function createRelic(scene: Group, height: number, anchor: 'top' | 'bottom') {
   const part = scene.clone(true)
   part.updateMatrixWorld(true)
   const extent = new Box3().setFromObject(part)
   const center = extent.getCenter(new Vector3())
   const scale = height / Math.max(extent.max.y - extent.min.y, 1e-6)
+  const anchorY = anchor === 'top' ? extent.max.y : extent.min.y
   const placement = new Matrix4().makeScale(scale, scale, scale)
-    .multiply(new Matrix4().makeTranslation(-center.x, -extent.max.y, -center.z))
+    .multiply(new Matrix4().makeTranslation(-center.x, -anchorY, -center.z))
   const holder = new Group()
   const normalized = new Group()
   normalized.applyMatrix4(placement)
@@ -60,9 +68,11 @@ function createRelic(scene: Group, height: number) {
   return holder
 }
 
-export const RelicModel = memo(function RelicModel({ cut, height }: { cut: RelicCut; height: number }) {
+export const RelicModel = memo(function RelicModel({ cut, height, anchor = 'bottom' }: {
+  cut: RelicCut; height: number; anchor?: 'top' | 'bottom'
+}) {
   const { scene } = useLoader(GLTFLoader, relicURLs[cut])
-  const part = useMemo(() => createRelic(scene, height), [scene, height])
+  const part = useMemo(() => createRelic(scene, height, anchor), [scene, height, anchor])
   return <primitive object={part} />
 })
 
@@ -262,7 +272,10 @@ export const Merchandise = memo(function Merchandise({ textile, selection, color
         {product.type === 'ring'
           ? <JewelryModel cut="ring" color={activeColor} height={product.height} highlighted={highlighted} />
           : product.type === 'relic'
-          ? <RelicModel cut={product.id.split('-')[0] as 'shirt'} height={product.height} />
+          ? (() => {
+              const cut = product.id.split('-')[0] as keyof typeof relicURLs
+              return <RelicModel cut={cut} height={product.height} anchor={cut === 'shirt' ? 'top' : 'bottom'} />
+            })()
           : <GarmentModel type={product.type} cut={product.id.split('-')[0]} height={product.height} graphic={product.graphic} textile={textile}
               color={activeColor} highlighted={highlighted} />}
       </group>

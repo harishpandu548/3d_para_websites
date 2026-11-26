@@ -239,16 +239,18 @@ function TableCard({ at, yaw = 0, text }: { at: Point; yaw?: number; text: strin
 
 function Furnishings({ mats }: { mats: RoomMaterials }) {
   const jacket = products.find((product): product is Product => product.id === 'transit-jacket')!
+  const shellJacket = products.find((product): product is Product => product.id === 'shell-jacket')!
   return <>
     <Contact at={[-.56, .008, -2.68]} size={[3.67, 1.89]} />
+    <Hanger at={[shellJacket.position[0], 1.957, shellJacket.position[2]]} yaw={shellJacket.rotation} />
     <Fixture type="worktable" at={[-.56, 0, -2.70]} size={[2.67, .86, .97]} yaw={-.065} />
     <Folded at={[-1.14, .862, -2.78]} size={[.61, .20, .43]} color="#3f3a37" yaw={.06} />
     <Folded at={[-.40, .862, -2.71]} size={[.51, .15, .39]} color="#b4a38e" yaw={.08} />
     <TableCard at={[.35, .867, -2.66]} yaw={.17} text="INDUSTRIAL STUDIES" />
     <Fixture type="rail" at={[1.00, 0, -4.48]} size={[2.32, 2.19, .59]} color="#4b443b" />
-    <Hanger at={[jacket.position[0], 1.957, jacket.position[2]]} yaw={jacket.rotation} />
-    <Hanger at={[1.67, 1.96, -4.42]} yaw={-.24} />
-    <group position={[1.67, 1.19, -4.42]} rotation-y={-.24}>
+    <Fixture type="mannequin" at={[jacket.position[0], 0, jacket.position[2]]} size={[.547, 1.773, .289]} yaw={jacket.rotation} />
+    <Fixture type="mannequin" at={[1.67, 0, -4.42]} size={[.547, 1.773, .289]} yaw={-.24} />
+    <group position={[1.67, .68, -4.42]} rotation-y={-.24}>
       <GarmentModel type="hoodie" cut="archive" color="#49413a" height={.86} graphic="wordmark" textile={mats.cloth} />
     </group>
 
@@ -267,6 +269,7 @@ function Furnishings({ mats }: { mats: RoomMaterials }) {
     </group>
 
     <Contact at={[3.08, .006, 1.0]} size={[.85, .85]} opacity={.42} />
+    <Contact at={[2.55, .006, 1.3]} size={[.45, .45]} opacity={.38} />
 
     <Contact at={[-4.20, .007, 3.49]} size={[1.91, 1.85]} />
     <Fixture type="chair" at={[-4.20, 0, 3.49]} size={[.94, 1.07, 1.05]} yaw={1.02} />
@@ -292,6 +295,9 @@ function Furnishings({ mats }: { mats: RoomMaterials }) {
     <Contact at={[3.6, .006, -5.75]} size={[3.0, .9]} opacity={.42} />
     <Fixture type="sofa" at={[5.0, 0, -5.75]} size={[2.21, .95, .96]} yaw={-1.571} />
     <Fixture type="bookshelf" at={[2.1, 0, -5.9]} size={[.90, 1.90, .32]} />
+
+    <Contact at={[-2.2, .006, 5.6]} size={[2.3, 1.1]} opacity={.42} />
+    <Fixture type="vintageSofa" at={[-2.2, 0, 5.6]} size={[2.0, .92, .95]} yaw={3.14159} />
   </>
 }
 

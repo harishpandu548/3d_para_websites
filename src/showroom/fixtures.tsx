@@ -25,6 +25,8 @@ export const fixtureURLs = {
   floorLamp: '/models/furn-floor-lamp.glb',
   sofa: '/models/furn-sofa.glb',
   bookshelf: '/models/furn-bookshelf.glb',
+  mannequin: '/models/mannequin.glb',
+  vintageSofa: '/models/sofa.glb',
 } as const
 
 export const Fixture = memo(function Fixture({ type, at, size, yaw = 0, color, shadow = true }: {
