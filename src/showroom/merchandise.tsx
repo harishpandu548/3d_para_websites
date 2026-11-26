@@ -6,6 +6,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { brand, products, type Garment, type Product } from '../catalog'
+import { JewelryModel } from './jewelry'
 import { paintedTexture, signalMark, type RoomMaterials } from './materials'
 
 const assetDefs = {
@@ -22,7 +23,8 @@ const assetDefs = {
   messenger: { file: 'messenger-bag', fabric: /^Canvas_(Charcoal|Olive)$/, width: 1 },
 } as const
 type Cut = keyof typeof assetDefs
-const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag', pants: 'cargo' }
+// 'ring' never reaches GarmentModel (Merchandise renders it via JewelryModel instead); the entry below only satisfies Record's exhaustiveness.
+const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag', pants: 'cargo', ring: 'cargo' }
 
 export const modelURLs = Object.fromEntries(Object.entries(assetDefs).map(([name, asset]) => [
   name, `/models/${asset.file}.glb`,
@@ -212,10 +214,16 @@ export const GarmentModel = memo(function GarmentModel({ type, cut, color, heigh
 export const Merchandise = memo(function Merchandise({ textile, selection, color, hovered }: {
   textile: Textile; selection?: string; color?: string; hovered?: string
 }) {
-  return products.map(product => (
-    <group key={product.id} position={product.position} rotation-y={product.rotation} userData={{ productId: product.id }}>
-      <GarmentModel type={product.type} cut={product.id.split('-')[0]} height={product.height} graphic={product.graphic} textile={textile}
-        color={product.id === selection && color ? color : product.colors[0].hex} highlighted={product.id === hovered} />
-    </group>
-  ))
+  return products.map(product => {
+    const activeColor = product.id === selection && color ? color : product.colors[0].hex
+    const highlighted = product.id === hovered
+    return (
+      <group key={product.id} position={product.position} rotation-y={product.rotation} userData={{ productId: product.id }}>
+        {product.type === 'ring'
+          ? <JewelryModel cut="ring" color={activeColor} height={product.height} highlighted={highlighted} />
+          : <GarmentModel type={product.type} cut={product.id.split('-')[0]} height={product.height} graphic={product.graphic} textile={textile}
+              color={activeColor} highlighted={highlighted} />}
+      </group>
+    )
+  })
 })

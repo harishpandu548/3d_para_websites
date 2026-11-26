@@ -2,7 +2,7 @@ export const brand = { name: 'VOID FORM', mark: 'VF', drop: 'DROP 01', collectio
 
 export type Point = [number, number, number]
 export type Area = 'overview' | 'tees' | 'hoodies' | 'featured' | 'accessories'
-export type Garment = 'tee' | 'hoodie' | 'jacket' | 'cap' | 'bag' | 'pants'
+export type Garment = 'tee' | 'hoodie' | 'jacket' | 'cap' | 'bag' | 'pants' | 'ring'
 export type Colorway = { name: string; hex: string }
 export type Pose = { position: Point; target: Point; fov: number }
 export type Product = {
@@ -28,6 +28,9 @@ const alloy = { name: 'Alloy', hex: '#777a74' }
 const moss = { name: 'Moss', hex: '#626a48' }
 const carbon = { name: 'Carbon', hex: '#464642' }
 const clay = { name: 'Clay', hex: '#8b6553' }
+const platinum = { name: 'Platinum', hex: '#d8d7d0' }
+const yellowGold = { name: 'Yellow Gold', hex: '#cda431' }
+const roseGold = { name: 'Rose Gold', hex: '#cf9d87' }
 const sizes = ['XS', 'S', 'M', 'L', 'XL']
 const left = Math.PI * 0.39
 const right = -Math.PI * 0.39
@@ -92,6 +95,12 @@ const collection: Omit<Product, 'image'>[] = [
     description: 'A canvas messenger bag with a wide flap, two clip buckles, a reflective strip and a padded cross-body strap sized for a laptop.',
     sizes: ['One size'], colors: [carbon, onyx, moss], position: [3.35, .95, .10], rotation: -.22, height: .22,
     camera: [2.15, 1.62, 1.35],
+  },
+  {
+    id: 'signal-ring', name: 'Signal Ring', price: 890, area: 'accessories', type: 'ring',
+    description: 'A solitaire-cut stone set in a polished band. Choose platinum, yellow gold or rose gold.',
+    sizes: ['5', '6', '7', '8', '9'], colors: [platinum, yellowGold, roseGold], position: [4.25, 1.00, -.33], rotation: .15, height: .022,
+    camera: [2.85, 1.64, .50],
   },
 ]
 

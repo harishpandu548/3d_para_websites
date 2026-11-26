@@ -10,6 +10,7 @@ import { CameraRig, introStart, type Controls } from './camera'
 import { roomMaps, useRoomMaterials } from './materials'
 import { Merchandise, modelURLs } from './merchandise'
 import { fixtureURLs } from './fixtures'
+import { jewelryURLs } from './jewelry'
 import { ViewportRenderer } from './ViewportRenderer'
 
 const hdr = '/textures/studio.hdr'
@@ -19,7 +20,7 @@ export function preloadScene() {
   useLoader.preload(TextureLoader, roomMaps)
   useLoader.preload(TextureLoader, '/images/industrial-editorial.webp')
   useLoader.preload(RGBELoader, hdr)
-  for (const url of [...Object.values(modelURLs), ...Object.values(fixtureURLs)]) useLoader.preload(GLTFLoader, url)
+  for (const url of [...Object.values(modelURLs), ...Object.values(fixtureURLs), ...Object.values(jewelryURLs)]) useLoader.preload(GLTFLoader, url)
 }
 
 function Spot({ position, at, intensity, angle = .56, color = '#fff1d7', shadow = false, distance = 10 }: {
