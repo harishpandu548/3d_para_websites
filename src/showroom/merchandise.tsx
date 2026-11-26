@@ -18,13 +18,42 @@ const assetDefs = {
   transit: { file: 'nylon-transit', fabric: /Jacket/, width: .75 },
   cap: { file: 'baseball-cap', fabric: /Cap_Twill/, width: 1 },
   bag: { file: 'belt-bag', fabric: /Nylon_Grey/, width: 1 },
+  studio: { file: 'hoodie-studio', fabric: /hoodie_body_pbr/, width: 1 },
   cargo: { file: 'cargo-pants', fabric: /^Cargo_Olive$/, width: 1 },
   bucket: { file: 'bucket-hat', fabric: /^Canvas_Khaki$/, width: 1 },
   messenger: { file: 'messenger-bag', fabric: /^Canvas_(Charcoal|Olive)$/, width: 1 },
 } as const
 type Cut = keyof typeof assetDefs
-// 'ring' never reaches GarmentModel (Merchandise renders it via JewelryModel instead); the entry below only satisfies Record's exhaustiveness.
-const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag', pants: 'cargo', ring: 'cargo' }
+// 'ring' and 'relic' never reach GarmentModel (Merchandise renders them via JewelryModel/StaticModel instead); their entries below only satisfy Record's exhaustiveness.
+const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag', pants: 'cargo', ring: 'cargo', relic: 'cargo' }
+
+export const relicURLs = { shirt: '/models/relic-shirt.glb' } as const
+type RelicCut = keyof typeof relicURLs
+
+// Keeps the source model's own materials untouched (no fabric re-tint, no print overlay) for a one-off
+// piece whose exact scanned appearance is the point, unlike every other GarmentModel cut.
+function createRelic(scene: Group, height: number) {
+  const part = scene.clone(true)
+  part.updateMatrixWorld(true)
+  const extent = new Box3().setFromObject(part)
+  const center = extent.getCenter(new Vector3())
+  const scale = height / Math.max(extent.max.y - extent.min.y, 1e-6)
+  const placement = new Matrix4().makeScale(scale, scale, scale)
+    .multiply(new Matrix4().makeTranslation(-center.x, -extent.max.y, -center.z))
+  const holder = new Group()
+  const normalized = new Group()
+  normalized.applyMatrix4(placement)
+  normalized.add(part)
+  holder.add(normalized)
+  part.traverse(node => { const mesh = node as Mesh; if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true })
+  return holder
+}
+
+export const RelicModel = memo(function RelicModel({ cut, height }: { cut: RelicCut; height: number }) {
+  const { scene } = useLoader(GLTFLoader, relicURLs[cut])
+  const part = useMemo(() => createRelic(scene, height), [scene, height])
+  return <primitive object={part} />
+})
 
 export const modelURLs = Object.fromEntries(Object.entries(assetDefs).map(([name, asset]) => [
   name, `/models/${asset.file}.glb`,
@@ -221,6 +250,8 @@ export const Merchandise = memo(function Merchandise({ textile, selection, color
       <group key={product.id} position={product.position} rotation-y={product.rotation} userData={{ productId: product.id }}>
         {product.type === 'ring'
           ? <JewelryModel cut="ring" color={activeColor} height={product.height} highlighted={highlighted} />
+          : product.type === 'relic'
+          ? <RelicModel cut={product.id.split('-')[0] as 'shirt'} height={product.height} />
           : <GarmentModel type={product.type} cut={product.id.split('-')[0]} height={product.height} graphic={product.graphic} textile={textile}
               color={activeColor} highlighted={highlighted} />}
       </group>

@@ -2,7 +2,7 @@ export const brand = { name: 'VOID FORM', mark: 'VF', drop: 'DROP 01', collectio
 
 export type Point = [number, number, number]
 export type Area = 'overview' | 'tees' | 'hoodies' | 'featured' | 'accessories'
-export type Garment = 'tee' | 'hoodie' | 'jacket' | 'cap' | 'bag' | 'pants' | 'ring'
+export type Garment = 'tee' | 'hoodie' | 'jacket' | 'cap' | 'bag' | 'pants' | 'ring' | 'relic'
 export type Colorway = { name: string; hex: string }
 export type Pose = { position: Point; target: Point; fov: number }
 export type Product = {
@@ -61,6 +61,12 @@ const collection: Omit<Product, 'image'>[] = [
     graphic: 'archive', camera: [3.72, 1.71, 1.11],
   },
   {
+    id: 'studio-hoodie', name: 'Studio Hoodie', price: 124, area: 'hoodies', type: 'hoodie',
+    description: 'A clean mid-weight fleece hoodie with a rounded hood, set-in sleeves and a plain kangaroo pocket. Finished with a small VOID FORM chest print.',
+    sizes, colors: [alloy, onyx, clay], position: [6.0, 1.13, -.30], rotation: right, height: .91,
+    graphic: 'wordmark', camera: [3.80, 1.73, .90],
+  },
+  {
     id: 'transit-jacket', name: 'Transit Bomber', price: 196, area: 'featured', type: 'jacket',
     description: 'A compact nylon flight jacket with brushed hardware, ribbed trims and angled hand pockets. Cut to sit just below the waist.',
     sizes: ['S', 'M', 'L', 'XL'], colors: [moss, onyx, clay], position: [.40, 1.20, -4.44], rotation: .08, height: .80,
@@ -95,6 +101,12 @@ const collection: Omit<Product, 'image'>[] = [
     description: 'A canvas messenger bag with a wide flap, two clip buckles, a reflective strip and a padded cross-body strap sized for a laptop.',
     sizes: ['One size'], colors: [carbon, onyx, moss], position: [3.35, .95, .10], rotation: -.22, height: .22,
     camera: [2.15, 1.62, 1.35],
+  },
+  {
+    id: 'shirt-relic', name: 'Relic Tee', price: 54, area: 'accessories', type: 'relic',
+    description: 'A single archival piece pulled straight from scan, print and all, and kept exactly as found rather than remade in-house.',
+    sizes: ['One size'], colors: [{ name: 'As scanned', hex: '#aeada3' }], position: [4.0, 1.75, -.90], rotation: .4, height: .80,
+    camera: [2.60, 1.65, .30],
   },
   {
     id: 'signal-ring', name: 'Signal Ring', price: 890, area: 'accessories', type: 'ring',
