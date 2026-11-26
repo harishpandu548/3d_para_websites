@@ -205,15 +205,15 @@ function FeatureWall({ mats }: { mats: RoomMaterials }) {
   </>
 }
 
-function Hanger({ at, yaw, material }: { at: Point; yaw: number; material: Surface }) {
+function Hanger({ at, yaw, drop, material }: { at: Point; yaw: number; drop: number; material: Surface }) {
   return <group position={at} rotation-y={yaw}>
-    <Pipe at={[0, .083, 0]} radius={.012} length={.148} material={brass} />
+    <Pipe at={[0, .083 - drop / 2, 0]} radius={.012} length={.148 + drop} material={brass} />
     <mesh position={[.032, .208, 0]} rotation-z={Math.PI * .40}>
       <torusGeometry args={[.044, .011, 7, 12, Math.PI * 1.62]} />
       <meshStandardMaterial {...brass} />
     </mesh>
-    <Block at={[-.135, -.044, 0]} size={[.30, .034, .055]} material={material} rotation={[0, 0, .27]} round={.014} />
-    <Block at={[.135, -.044, 0]} size={[.30, .034, .055]} material={material} rotation={[0, 0, -.27]} round={.014} />
+    <Block at={[-.135, -.044 - drop, 0]} size={[.30, .034, .055]} material={material} rotation={[0, 0, .27]} round={.014} />
+    <Block at={[.135, -.044 - drop, 0]} size={[.30, .034, .055]} material={material} rotation={[0, 0, -.27]} round={.014} />
   </group>
 }
 
@@ -260,7 +260,7 @@ function SideRacks({ side, mats }: { side: -1 | 1; mats: RoomMaterials }) {
         ))}
       </group>
     ))}
-    {mounts.map(z => <Hanger key={z} at={[side * 6.045, 2.065, z]} yaw={yaw} material={mats.black} />)}
+    {mounts.map(z => <Hanger key={z} at={[side * 6.045, 2.065, z]} yaw={yaw} drop={side < 0 ? .10 : .15} material={mats.black} />)}
     {extras.map((item, i) => (
       <group key={item.z} position={[side * 6.035, side < 0 ? 1.22 : 1.13, item.z]} rotation-y={yaw + (side < 0 ? -.33 : .33)}>
         <GarmentModel type={side > 0 && i % 4 === 0 ? 'jacket' : type} height={side < 0 ? .75 : .94}
@@ -305,14 +305,14 @@ function Furnishings({ mats }: { mats: RoomMaterials }) {
       <Block at={[0, .16, -2.50]} size={[4.44, .018, .009]} material={{ ...white, emissiveIntensity: .82 }} />
       <group position={[-1.26, .31, -3.50]} rotation-y={.12}>
         <group scale={[.94, 1.13, .86]}><Mannequin shade="#605949" /></group>
-        <MannequinOutfit color="#464740" />
+        <MannequinOutfit color="#464740" fit={[1.09, 1.045, .90]} />
         <group position={[0, 1.88, -.007]}>
           <GarmentModel type="cap" height={.15} color="#292b29" graphic="mark" fabric={mats.cloth.normalMap} />
         </group>
       </group>
       <group position={[1.13, .31, -3.19]} rotation-y={-.22}>
         <group scale={[.91, .983, .81]}><Mannequin shade="#5d6258" /></group>
-        <MannequinOutfit color="#62655a" />
+        <MannequinOutfit color="#62655a" fit={[1.01, .958, .86]} />
         <group position={[0, .91, .021]} scale={[1, 1, 1.05]}>
           <GarmentModel type="hoodie" height={.88} color="#b4a792" graphic="wordmark" fabric={mats.cloth.normalMap} />
         </group>

@@ -85,7 +85,7 @@ export const areas: { id: Area; name: string; title: string; pose: Pose }[] = [
   { id: 'overview', name: 'Overview', title: 'THE SHOWROOM', pose: { position: [-.21, 1.76, 4.70], target: [.05, 1.90, -4.2], fov: 59 } },
   { id: 'tees', name: 'T-Shirts', title: 'T-SHIRT DISPLAY', pose: { position: [-2.74, 1.78, 2.25], target: [-5.89, 1.61, -.79], fov: 58 } },
   { id: 'hoodies', name: 'Hoodies', title: 'HOODIES & OUTERWEAR', pose: { position: [2.72, 1.81, 2.34], target: [5.89, 1.62, -.39], fov: 57 } },
-  { id: 'featured', name: 'Featured', title: 'FEATURED LOOKS', pose: { position: [0, 1.81, -.13], target: [0, 1.66, -4.75], fov: 53 } },
+  { id: 'featured', name: 'Featured', title: 'FEATURED LOOKS', pose: { position: [0, 1.81, .36], target: [0, 1.62, -4.75], fov: 55 } },
   { id: 'accessories', name: 'Accessories', title: 'ACCESSORIES', pose: { position: [2.06, 1.72, 1.39], target: [4.04, .90, -.51], fov: 54 } },
 ]
 

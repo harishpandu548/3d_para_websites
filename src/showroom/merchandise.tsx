@@ -223,7 +223,7 @@ export function Mannequin({ shade = '#31332d' }: { shade?: string }) {
   return <primitive object={form} />
 }
 
-export function MannequinOutfit({ color }: { color: string }) {
+export function MannequinOutfit({ color, fit }: { color: string; fit: Point }) {
   const trousers = useLoader(GLTFLoader, modelURLs.trousers).scene
   const shoes = useLoader(GLTFLoader, modelURLs.shoes).scene
   const outfit = useMemo(() => {
@@ -248,7 +248,7 @@ export function MannequinOutfit({ color }: { color: string }) {
   }, [trousers, shoes, color])
   useLayoutEffect(() => () => outfit.altered.forEach(material => material.dispose()), [outfit])
   return <>
-    <primitive object={outfit.pants} position={[0, .095, .005]} scale={[1.16, .98, 1.13]} />
+    <primitive object={outfit.pants} position={[0, .095, .005]} scale={fit} />
     <primitive object={outfit.sneakers} position={[0, .027, .058]} scale={[1.22, 1.02, .88]} />
   </>
 }
