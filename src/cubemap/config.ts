@@ -4,19 +4,22 @@ export const cubemapConfig = {
   // "front" maps to nz because a camera at yaw=0 (default forward, -Z) looks at the cube's inside
   // -Z face; "back" (directly opposite, yaw=180) is therefore +Z.
   faces: {
-    px: '/cubemap/right.png',
-    nx: '/cubemap/left.png',
-    py: '/cubemap/top.png',
-    ny: '/cubemap/bottom.png',
-    pz: '/cubemap/back.png',
-    nz: '/cubemap/front.png',
+    px: '/cubemap2/right.png',
+    nx: '/cubemap2/left.png',
+    py: '/cubemap2/top.png',
+    ny: '/cubemap2/bottom.png',
+    pz: '/cubemap2/back.png',
+    nz: '/cubemap2/front.png',
   },
 
   initialYaw: 0,
   initialPitch: -2,
-  initialFov: 55,
-  minFov: 28,
-  maxFov: 75,
+  // Previous set felt over-zoomed at 55; each face here reads as a tighter, more natural 90 deg
+  // composition (no longer bleeding in neighboring sections' labels), so a wider default plus a
+  // higher floor on how far out you can zoom suit it better.
+  initialFov: 68,
+  minFov: 45,
+  maxFov: 85,
 
   // Full 360 horizontally (six faces genuinely surround the camera, unlike the single-image
   // panorama test) -- only pitch needs a soft limit, to avoid the degenerate lookAt() case of
@@ -30,10 +33,10 @@ export const cubemapConfig = {
 export type Viewpoint = { id: string; name: string; yaw: number; pitch: number; fov: number }
 
 export const viewpoints: Viewpoint[] = [
-  { id: 'front', name: 'Void Form', yaw: 0, pitch: -2, fov: 55 },
-  { id: 'right', name: 'Modest / Womenswear', yaw: 90, pitch: -4, fov: 50 },
-  { id: 'back', name: 'Footwear / Eyewear', yaw: 180, pitch: -4, fov: 50 },
-  { id: 'left', name: 'Streetwear / Menswear', yaw: -90, pitch: -4, fov: 50 },
-  { id: 'up', name: 'Ceiling', yaw: 0, pitch: 60, fov: 55 },
-  { id: 'down', name: 'Floor', yaw: 0, pitch: -60, fov: 55 },
+  { id: 'front', name: 'Void Form', yaw: 0, pitch: -2, fov: 68 },
+  { id: 'right', name: 'Modest / Womenswear', yaw: 90, pitch: -4, fov: 65 },
+  { id: 'back', name: 'Footwear / Eyewear', yaw: 180, pitch: -4, fov: 65 },
+  { id: 'left', name: 'Streetwear / Menswear', yaw: -90, pitch: -4, fov: 65 },
+  { id: 'up', name: 'Ceiling', yaw: 0, pitch: 55, fov: 68 },
+  { id: 'down', name: 'Floor', yaw: 0, pitch: -55, fov: 68 },
 ]
