@@ -283,21 +283,8 @@ function Furnishings({ mats }: { mats: RoomMaterials }) {
     <Fixture type="coffeeTable" at={[3.45, 0, 2.55]} size={[1.15, .47, .62]} yaw={.3} />
     <Fixture type="floorLamp" at={[5.05, 0, 3.65]} size={[.47, 1.69, 1.13]} />
 
-    <Contact at={[-2.3, .006, 4.65]} size={[1.7, 2.3]} opacity={.44} />
-    <Fixture type="officeDesk" at={[-2.3, 0, 5.0]} size={[1.40, .75, .70]} yaw={1.6} />
-    <Fixture type="officeChair" at={[-2.3, 0, 4.3]} size={[.67, 1.15, .80]} yaw={-1.6} />
-
-    <Contact at={[4.0, .006, -4.85]} size={[2.4, 1.3]} opacity={.44} />
-    <Fixture type="diningTable" at={[4.0, 0, -4.9]} size={[1.80, .75, .90]} />
-    <Fixture type="diningChair" at={[3.3, 0, -4.9]} size={[.45, .86, .54]} yaw={1.6} />
-    <Fixture type="diningChair" at={[4.7, 0, -4.9]} size={[.45, .86, .54]} yaw={-1.6} />
-
-    <Contact at={[3.6, .006, -5.75]} size={[3.0, .9]} opacity={.42} />
-    <Fixture type="sofa" at={[5.0, 0, -5.75]} size={[2.21, .95, .96]} yaw={-1.571} />
-    <Fixture type="bookshelf" at={[2.1, 0, -5.9]} size={[.90, 1.90, .32]} />
-
-    <Contact at={[-2.2, .006, 5.6]} size={[2.3, 1.1]} opacity={.42} />
-    <Fixture type="vintageSofa" at={[-2.2, 0, 5.6]} size={[2.0, .92, .95]} yaw={3.14159} />
+    <Contact at={[-2.2, .006, 5.6]} size={[2.1, 1.0]} opacity={.42} />
+    <Fixture type="sofa" at={[-2.2, 0, 5.6]} size={[2.1, .95, .96]} yaw={3.14159} />
   </>
 }
 

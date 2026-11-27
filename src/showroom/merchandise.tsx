@@ -21,23 +21,16 @@ const assetDefs = {
   studio: { file: 'hoodie-studio', fabric: /hoodie_body_pbr/, width: 1 },
   cargo: { file: 'cargo-pants', fabric: /^Cargo_Olive$/, width: 1 },
   tshirt: { file: 'garment-t-shirt', fabric: /^Tee_Blue$/, width: 1 },
-  polo: { file: 'garment-polo-shirt', fabric: /^Pique_Green$/, width: 1 },
-  breton: { file: 'garment-striped-long-sleeve-tee', fabric: /^Breton$/, width: 1 },
-  jersey: { file: 'garment-sports-jersey', fabric: /^Mesh_Red$/, width: 1 },
   dress: { file: 'garment-dress-shirt', fabric: /^Oxford_Blue$/, width: 1 },
-  turtle: { file: 'garment-turtleneck', fabric: /^Rib_Black$/, width: 1 },
-  rugby: { file: 'garment-rugby-shirt', fabric: /^Rugby$/, width: 1 },
   fleece: { file: 'garment-hoodie', fabric: /^Fleece_Grey$/, width: 1 },
   cable: { file: 'garment-sweater', fabric: /^Cable_Cream$/, width: 1 },
-  knit: { file: 'garment-cardigan', fabric: /^Knit_Mustard$/, width: 1 },
-  flannel: { file: 'garment-flannel-shirt', fabric: /^Flannel_Red$/, width: 1 },
   shell: { file: 'jacket', fabric: /^tex_jacket$/, width: 1 },
   plain: { file: 'tshirt', fabric: /^lambert1$/, width: 1 },
   bucket: { file: 'bucket-hat', fabric: /^Canvas_Khaki$/, width: 1 },
   messenger: { file: 'messenger-bag', fabric: /^Canvas_(Charcoal|Olive)$/, width: 1 },
 } as const
 type Cut = keyof typeof assetDefs
-// 'ring' and 'relic' never reach GarmentModel (Merchandise renders them via JewelryModel/StaticModel instead); their entries below only satisfy Record's exhaustiveness.
+// 'ring' and 'relic' never reach GarmentModel (Merchandise renders them via JewelryModel/RelicModel instead); their entries below only satisfy Record's exhaustiveness.
 const cutDefaults: Record<Garment, Cut> = { tee: 'signal', hoodie: 'core', jacket: 'transit', cap: 'cap', bag: 'bag', pants: 'cargo', ring: 'cargo', relic: 'cargo' }
 
 export const relicURLs = {

@@ -17,16 +17,10 @@ export const fixtureURLs = {
   folded: '/models/folded-cotton.glb',
   rail: '/models/retail-rail.glb',
   armchair: '/models/furn-armchair.glb',
-  diningChair: '/models/furn-dining-chair.glb',
-  officeChair: '/models/furn-office-chair.glb',
-  diningTable: '/models/furn-dining-table.glb',
   coffeeTable: '/models/furn-coffee-table.glb',
-  officeDesk: '/models/furn-office-desk.glb',
   floorLamp: '/models/furn-floor-lamp.glb',
   sofa: '/models/furn-sofa.glb',
-  bookshelf: '/models/furn-bookshelf.glb',
   mannequin: '/models/mannequin.glb',
-  vintageSofa: '/models/sofa.glb',
 } as const
 
 export const Fixture = memo(function Fixture({ type, at, size, yaw = 0, color, shadow = true }: {
