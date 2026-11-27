@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { DoubleSide, MathUtils, PerspectiveCamera, ShaderMaterial, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
-import { clampToFrustum, type FrustumLimits } from '../panorama/frustumBounds'
+import { aspectCorrectedFov, clampToFrustum, type FrustumLimits } from '../panorama/frustumBounds'
 import { panels, showroom360Config, viewpoints, type Viewpoint } from './config'
 import { hotspots } from './hotspots'
 import { buildPanelGeometry, VERTICAL_HALF_DEG } from './panelGeometry'
@@ -118,10 +118,16 @@ function CameraControl({ rig }: { rig: Rig }) {
     rig.fov = MathUtils.damp(rig.fov, rig.desiredFov, showroom360Config.damping, dt)
 
     const aspect = size.width / size.height
+    // On phones (portrait, aspect well under 1) the camera's vertical fov alone stops implying a
+    // comfortably wide horizontal view the way it does on a landscape desktop window -- see
+    // aspectCorrectedFov's own comment for the math. Cap it at 2*(VERTICAL_HALF_DEG - margin) = 54deg
+    // so the correction never asks the camera to show more vertical coverage than these photos
+    // actually have (which would expose blank space past their real top/bottom edge).
+    const effectiveFov = aspectCorrectedFov(rig.fov, aspect, 2 * (VERTICAL_HALF_DEG - 3))
     const limits: FrustumLimits = {
       availableHalfYaw: 1e6, // unrestricted -- full 360 loop, no horizontal frustum clamp needed
       availableHalfPitch: VERTICAL_HALF_DEG,
-      vFovDeg: rig.fov, aspect, margin: 3,
+      vFovDeg: effectiveFov, aspect, margin: 3,
     }
     const clamped = clampToFrustum(rig.yaw, rig.pitch, limits)
 
@@ -133,8 +139,8 @@ function CameraControl({ rig }: { rig: Rig }) {
       Math.sin(pitchRad),
       -Math.cos(yawRad) * level,
     )
-    if (Math.abs(camera.fov - rig.fov) > .01) {
-      camera.fov = rig.fov
+    if (Math.abs(camera.fov - effectiveFov) > .01) {
+      camera.fov = effectiveFov
       camera.updateProjectionMatrix()
     }
   })

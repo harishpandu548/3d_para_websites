@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { MathUtils, MeshBasicMaterial, PerspectiveCamera, SRGBColorSpace, SphereGeometry, TextureLoader, Vector3 } from 'three'
-import { clampToFrustum, type FrustumLimits } from './frustumBounds'
+import { aspectCorrectedFov, clampToFrustum, type FrustumLimits } from './frustumBounds'
 import { panoramaConfig, viewpoints, type Viewpoint } from './config'
 
 const DEG = Math.PI / 180
@@ -42,10 +42,16 @@ type Rig = {
 }
 
 function limitsFor(fov: number, aspect: number): FrustumLimits {
+  const availableHalfPitch = panoramaConfig.coverage === 'full' ? 85 : panoramaConfig.verticalArc / 2
+  // On phones (portrait, aspect well under 1) the camera's vertical fov alone stops implying a
+  // comfortably wide horizontal view the way it does on a landscape desktop window -- see
+  // aspectCorrectedFov's own comment for the math. Cap it so the correction never asks the camera to
+  // show more vertical coverage than this photo actually has past its real top/bottom edge.
+  const maxSafeVFov = 2 * (availableHalfPitch - panoramaConfig.safetyMargin)
   return {
     availableHalfYaw: panoramaConfig.coverage === 'full' ? 180 : panoramaConfig.horizontalArc / 2,
-    availableHalfPitch: panoramaConfig.coverage === 'full' ? 85 : panoramaConfig.verticalArc / 2,
-    vFovDeg: fov,
+    availableHalfPitch,
+    vFovDeg: aspectCorrectedFov(fov, aspect, maxSafeVFov),
     aspect,
     margin: panoramaConfig.safetyMargin,
   }
@@ -67,12 +73,17 @@ function CameraControl({ rig }: { rig: Rig }) {
     rig.pitch = MathUtils.damp(rig.pitch, rig.desiredPitch, panoramaConfig.damping, dt)
     rig.fov = MathUtils.damp(rig.fov, rig.desiredFov, panoramaConfig.damping, dt)
 
+    // limitsFor applies the mobile/portrait fov correction internally (see its own comment) -- compute
+    // it unconditionally so camera.fov below always uses the corrected value, even in 'full' coverage
+    // where there's no yaw/pitch clamp to apply.
+    const aspect = size.width / Math.max(1, size.height)
+    const limits = limitsFor(rig.fov, aspect)
+
     // Re-clamp the damped (actual) orientation every frame, independent of the pre-clamped target --
     // this is what keeps the frustum inside the image through zoom changes, window resizes, and
     // mid-animation, not just at rest, since the safe range itself shifts with FOV/aspect/pitch.
     if (panoramaConfig.coverage === 'partial') {
-      const aspect = size.width / Math.max(1, size.height)
-      const clamped = clampToFrustum(rig.yaw, rig.pitch, limitsFor(rig.fov, aspect))
+      const clamped = clampToFrustum(rig.yaw, rig.pitch, limits)
       rig.yaw = clamped.yaw
       rig.pitch = clamped.pitch
     }
@@ -82,8 +93,8 @@ function CameraControl({ rig }: { rig: Rig }) {
     const level = Math.cos(pitchRad)
     facing.set(Math.sin(yawRad) * level, Math.sin(pitchRad), -Math.cos(yawRad) * level)
     camera.lookAt(facing)
-    if (Math.abs(camera.fov - rig.fov) > .01) {
-      camera.fov = rig.fov
+    if (Math.abs(camera.fov - limits.vFovDeg) > .01) {
+      camera.fov = limits.vFovDeg
       camera.updateProjectionMatrix()
     }
   })

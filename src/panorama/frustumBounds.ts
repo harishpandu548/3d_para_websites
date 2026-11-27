@@ -84,3 +84,25 @@ export function isWithinFrustumBounds(yawDeg: number, pitchDeg: number, limits: 
   const pitchCeiling = limits.availableHalfPitch - limits.margin
   return minYaw >= -yawCeiling && maxYaw <= yawCeiling && minPitch >= -pitchCeiling && maxPitch <= pitchCeiling
 }
+
+const REFERENCE_ASPECT = 16 / 9
+
+// Three.js's PerspectiveCamera.fov is always the VERTICAL field of view -- the HORIZONTAL fov a
+// viewer actually perceives is derived from it via the viewport's aspect ratio (hFov grows with
+// aspect at a fixed vFov). Desktop browsers are landscape, so a vFov tuned and tested there already
+// implies a comfortably wide horizontal view. A phone in portrait has a much narrower aspect, so the
+// SAME vFov collapses the horizontal view dramatically -- that's the "zoomed in / tunnel vision"
+// look on mobile (confirmed by checking the math, not just by eyeballing: aspect only affects hFov,
+// never vFov, in this formula).
+//
+// This computes the vFov that would be needed, at the CURRENT aspect, to show the same horizontal
+// angle `configuredVFovDeg` shows at a 16:9 reference aspect -- then caps the result at
+// `maxVFovDeg` so it never asks for more vertical image coverage than the source photo actually has
+// (which would expose blank space past the photo's real top/bottom edge). On aspects at or above the
+// reference (ordinary landscape windows), this returns `configuredVFovDeg` unchanged.
+export function aspectCorrectedFov(configuredVFovDeg: number, aspect: number, maxVFovDeg: number) {
+  if (aspect >= REFERENCE_ASPECT) return configuredVFovDeg
+  const hHalf = Math.atan(Math.tan((configuredVFovDeg * D2R) / 2) * REFERENCE_ASPECT)
+  const vHalfForAspect = Math.atan(Math.tan(hHalf) / aspect)
+  return Math.min(vHalfForAspect * 2 * R2D, maxVFovDeg)
+}
