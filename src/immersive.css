@@ -1,0 +1,45 @@
+/* Stylesheet for the full-screen immersive pages (/showroom360/, /panorama/).
+
+   These used to import the main shopping app's style.css, whose `body { min-width: 760px }` is meant
+   for that desktop layout. On a phone (e.g. 412px wide) it made the document 760px wide, and mobile
+   browsers respond to horizontal overflow by laying out the page -- including the fixed full-screen
+   viewer -- for a ~760x1700 "screen", then showing only its top-left 412x924 corner: the view looked
+   zoomed in, only the upper part of the store was visible, and the nav/Reset buttons sat off-screen.
+   Nothing here may make the document wider than the viewport. */
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlow-condensed.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Mono";
+  src: url("/fonts/space-mono.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  font-family: Arial, Helvetica, sans-serif;
+  font-synthesis: none;
+  background: #0c0b09;
+  color: #f1efe7;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+button { font: inherit; color: inherit; }
+button:focus-visible { outline: 1px solid #d9fa42; outline-offset: 3px; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

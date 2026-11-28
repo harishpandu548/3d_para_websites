@@ -85,24 +85,23 @@ export function isWithinFrustumBounds(yawDeg: number, pitchDeg: number, limits: 
   return minYaw >= -yawCeiling && maxYaw <= yawCeiling && minPitch >= -pitchCeiling && maxPitch <= pitchCeiling
 }
 
-const REFERENCE_ASPECT = 16 / 9
+const LANDSCAPE_ASPECT = 16 / 9
+const PORTRAIT_ASPECT = .5
 
-// Three.js's PerspectiveCamera.fov is always the VERTICAL field of view -- the HORIZONTAL fov a
-// viewer actually perceives is derived from it via the viewport's aspect ratio (hFov grows with
-// aspect at a fixed vFov). Desktop browsers are landscape, so a vFov tuned and tested there already
-// implies a comfortably wide horizontal view. A phone in portrait has a much narrower aspect, so the
-// SAME vFov collapses the horizontal view dramatically -- that's the "zoomed in / tunnel vision"
-// look on mobile (confirmed by checking the math, not just by eyeballing: aspect only affects hFov,
-// never vFov, in this formula).
-//
-// This computes the vFov that would be needed, at the CURRENT aspect, to show the same horizontal
-// angle `configuredVFovDeg` shows at a 16:9 reference aspect -- then caps the result at
-// `maxVFovDeg` so it never asks for more vertical image coverage than the source photo actually has
-// (which would expose blank space past the photo's real top/bottom edge). On aspects at or above the
-// reference (ordinary landscape windows), this returns `configuredVFovDeg` unchanged.
-export function aspectCorrectedFov(configuredVFovDeg: number, aspect: number, maxVFovDeg: number) {
-  if (aspect >= REFERENCE_ASPECT) return configuredVFovDeg
-  const hHalf = Math.atan(Math.tan((configuredVFovDeg * D2R) / 2) * REFERENCE_ASPECT)
-  const vHalfForAspect = Math.atan(Math.tan(hHalf) / aspect)
-  return Math.min(vHalfForAspect * 2 * R2D, maxVFovDeg)
+// three.js's PerspectiveCamera.fov is the VERTICAL fov; how much the viewer sees side to side follows
+// from it via the screen's aspect ratio, so a phone in portrait sees a narrow slice. The reference
+// (wiscansinapparel.com, read from its shipped JS) does nothing special for that: one vertical fov
+// (75deg) on every device -- which works for them because their source is a full 4000x2000
+// equirectangular sphere, so a tall view always has ceiling and floor to show. Our photos are a band
+// only ~60deg tall, and the desktop fov shows ~70% of it, so on portrait screens this raises the fov
+// toward `portraitFovDeg` (the photos' near-full ceiling-to-floor height) -- the same "whole store
+// top to bottom, narrower slice" look the reference has on a phone. It scales the current fov rather
+// than replacing it, so zoom still works, and never exceeds `portraitFovDeg`, which callers must keep
+// strictly inside the frustum clamp's ceiling: a cap exactly on it (an earlier version) leaves zero
+// slack and the clamp flickers on/off frame to frame. Landscape screens get `fovDeg` unchanged.
+export function screenAdaptedFov(fovDeg: number, aspect: number, baseFovDeg: number, portraitFovDeg: number) {
+  const portraitness = MathUtils.clamp((LANDSCAPE_ASPECT - aspect) / (LANDSCAPE_ASPECT - PORTRAIT_ASPECT), 0, 1)
+  if (portraitness === 0) return fovDeg
+  const scaled = fovDeg * (1 + (portraitFovDeg / baseFovDeg - 1) * portraitness)
+  return Math.min(scaled, Math.max(portraitFovDeg, fovDeg))
 }

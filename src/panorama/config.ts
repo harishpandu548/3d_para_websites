@@ -19,6 +19,10 @@ export const panoramaConfig = {
   initialFov: 55,
   minFov: 28,
   maxFov: 75,
+  // Portrait screens raise the default fov toward this (screenAdaptedFov in frustumBounds.ts) -- the
+  // same 75deg vertical fov the reference site uses on every device. limitsFor() additionally keeps it
+  // 2deg inside the frustum clamp ceiling, so it can never land exactly on the clamp boundary.
+  portraitFov: 75,
 
   // Degrees of buffer the frustum-aware clamp keeps between the camera's actual viewport edge
   // (corners + edge midpoints, at the current FOV/aspect/pitch) and the image's true coverage limit.

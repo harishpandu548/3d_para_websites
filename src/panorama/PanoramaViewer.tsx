@@ -1,7 +1,8 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { MathUtils, MeshBasicMaterial, PerspectiveCamera, SRGBColorSpace, SphereGeometry, TextureLoader, Vector3 } from 'three'
-import { aspectCorrectedFov, clampToFrustum, type FrustumLimits } from './frustumBounds'
+import { clampToFrustum, screenAdaptedFov, type FrustumLimits } from './frustumBounds'
+import { useMediaQuery } from './useMediaQuery'
 import { panoramaConfig, viewpoints, type Viewpoint } from './config'
 
 const DEG = Math.PI / 180
@@ -43,15 +44,13 @@ type Rig = {
 
 function limitsFor(fov: number, aspect: number): FrustumLimits {
   const availableHalfPitch = panoramaConfig.coverage === 'full' ? 85 : panoramaConfig.verticalArc / 2
-  // On phones (portrait, aspect well under 1) the camera's vertical fov alone stops implying a
-  // comfortably wide horizontal view the way it does on a landscape desktop window -- see
-  // aspectCorrectedFov's own comment for the math. Cap it so the correction never asks the camera to
-  // show more vertical coverage than this photo actually has past its real top/bottom edge.
-  const maxSafeVFov = 2 * (availableHalfPitch - panoramaConfig.safetyMargin)
+  // Portrait screens get a taller view (see screenAdaptedFov); never closer than 2deg to the clamp
+  // ceiling, so the clamp can't sit exactly on its own boundary.
+  const portraitFov = Math.min(panoramaConfig.portraitFov, 2 * (availableHalfPitch - panoramaConfig.safetyMargin - 2))
   return {
     availableHalfYaw: panoramaConfig.coverage === 'full' ? 180 : panoramaConfig.horizontalArc / 2,
     availableHalfPitch,
-    vFovDeg: aspectCorrectedFov(fov, aspect, maxSafeVFov),
+    vFovDeg: screenAdaptedFov(fov, aspect, panoramaConfig.initialFov, portraitFov),
     aspect,
     margin: panoramaConfig.safetyMargin,
   }
@@ -113,6 +112,8 @@ export function PanoramaViewer() {
     yaw: panoramaConfig.initialYaw, pitch: panoramaConfig.initialPitch, fov: panoramaConfig.initialFov,
   })
   const [hint, setHint] = useState(true)
+  const compact = useMediaQuery('(max-width: 640px)')
+  const touch = useMediaQuery('(hover: none) and (pointer: coarse)')
 
   const refreshDebug = useCallback(() => {
     const r = rig.current
@@ -201,36 +202,40 @@ export function PanoramaViewer() {
       letterSpacing: '.08em', textTransform: 'uppercase', pointerEvents: 'none',
     }}>VOID FORM <span style={{ color: '#d9fa42' }}>/ panorama test</span></div>
 
-    <nav style={{
-      position: 'absolute', bottom: 60, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 10,
-      background: '#191b14d0', border: '1px solid #46483b', borderRadius: 2, padding: '8px 10px',
+    <nav className="no-scrollbar" style={{
+      position: 'absolute', bottom: compact ? 64 : 60, display: 'flex', gap: compact ? 4 : 10,
+      ...(compact ? { left: 12, right: 12, overflowX: 'auto' } : { left: '50%', transform: 'translateX(-50%)' }),
+      background: '#191b14d0', border: '1px solid #46483b', borderRadius: 2, padding: compact ? '6px' : '8px 10px',
     }}>
       {viewpoints.map(point => (
         <button key={point.id} onClick={() => goTo(point, stageRef.current)} style={{
-          background: 'none', border: 'none', color: '#d5d6c9', font: '12px "Space Mono", monospace',
+          background: 'none', border: 'none', color: '#d5d6c9', font: `${compact ? 11 : 12}px "Space Mono", monospace`,
           textTransform: 'uppercase', letterSpacing: '.05em', padding: '4px 9px', cursor: 'pointer',
+          flex: 'none', whiteSpace: compact ? 'nowrap' : undefined,
         }}>{point.name}</button>
       ))}
     </nav>
 
     {hint && <div style={{
-      position: 'absolute', bottom: 108, left: '50%', transform: 'translateX(-50%)', color: '#e0dace',
+      position: 'absolute', bottom: compact ? 116 : 108, left: '50%', transform: 'translateX(-50%)', color: '#e0dace',
       background: '#201c167a', border: '1px solid #ded5bc45', borderRadius: 2, padding: '8px 11px',
-      font: '12px "Space Mono", monospace', pointerEvents: 'none',
-    }}>DRAG TO EXPLORE · SCROLL TO ZOOM</div>}
+      font: '12px "Space Mono", monospace', pointerEvents: 'none', whiteSpace: 'nowrap',
+    }}>{touch ? 'DRAG TO EXPLORE' : 'DRAG TO EXPLORE · SCROLL TO ZOOM'}</div>}
 
     <button onClick={resetView} style={{
-      position: 'absolute', bottom: 18, right: 20, background: '#1c1e17', border: '1px solid #46483b',
+      position: 'absolute', bottom: 18, right: compact ? 12 : 20, background: '#1c1e17', border: '1px solid #46483b',
       color: '#d5d6c9', font: '12px "Space Mono", monospace', textTransform: 'uppercase', padding: '7px 12px', cursor: 'pointer',
     }}>Reset view</button>
 
     <div style={{
-      position: 'absolute', top: 18, right: 20, color: '#8d8a7c', font: '11px "Space Mono", monospace',
-      textAlign: 'right', pointerEvents: 'none', lineHeight: 1.5,
+      position: 'absolute', top: compact ? 40 : 18, ...(compact ? { left: 20 } : { right: 20, textAlign: 'right' }),
+      color: '#8d8a7c', font: '11px "Space Mono", monospace', pointerEvents: 'none', lineHeight: 1.5,
     }}>
-      yaw {debug.yaw}° · pitch {debug.pitch}° · fov {debug.fov}°<br />
-      coverage: {panoramaConfig.coverage} · image arc ±{panoramaConfig.horizontalArc / 2}° yaw · ±{panoramaConfig.verticalArc / 2}° pitch<br />
-      camera is frustum-clamped inside that arc -- not a full 360° wrap
+      yaw {debug.yaw}° · pitch {debug.pitch}° · fov {debug.fov}°
+      {!compact && <>
+        <br />coverage: {panoramaConfig.coverage} · image arc ±{panoramaConfig.horizontalArc / 2}° yaw · ±{panoramaConfig.verticalArc / 2}° pitch
+        <br />camera is frustum-clamped inside that arc -- not a full 360° wrap
+      </>}
     </div>
   </div>
 }

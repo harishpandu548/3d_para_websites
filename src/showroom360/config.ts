@@ -92,7 +92,10 @@ export const panels: PanelDef[] = [
 ]
 
 export const showroom360Config = {
-  initialYaw: 0,
+  // Centers the VOID FORM sign + mannequin display (front.png ~px 1385 -> yaw ~4.4 through the panel
+  // spline). Negligible on a wide desktop view, but a phone's narrow slice would otherwise cut the
+  // sign off at "VOID FOR".
+  initialYaw: 4,
   // Centered, not tilted -- see the fov comment below for why the resting pitch matters just as
   // much as the fov for how much vertical drag room is actually available.
   initialPitch: 0,
@@ -113,6 +116,11 @@ export const showroom360Config = {
   initialFov: 42,
   minFov: 32,
   maxFov: 48,
+  // Phones in portrait raise the default fov toward this (screenAdaptedFov in frustumBounds.ts) so they
+  // show the store ceiling-to-floor like the reference site does on mobile, instead of the desktop's
+  // middle ~70%. 50 = 2 * (27 - 2): it stays 2deg inside the +-27 clamp ceiling, so the clamp never
+  // sits exactly on its own boundary (zero slack is what caused the old frame-to-frame flicker).
+  portraitFov: 50,
   dragSensitivity: .14,
   damping: 14,
 } as const
@@ -120,7 +128,7 @@ export const showroom360Config = {
 export type Viewpoint = { id: string; name: string; yaw: number; pitch: number; fov: number }
 
 export const viewpoints: Viewpoint[] = [
-  { id: 'front', name: 'Void Form', yaw: 0, pitch: 0, fov: 42 },
+  { id: 'front', name: 'Void Form', yaw: 4, pitch: 0, fov: 42 },
   { id: 'right', name: 'Modest / Womenswear', yaw: 77, pitch: -2, fov: 42 },
   { id: 'rear', name: 'Footwear / Eyewear', yaw: 150, pitch: -2, fov: 42 },
   { id: 'bridge', name: 'Accessories', yaw: 215, pitch: -2, fov: 42 },

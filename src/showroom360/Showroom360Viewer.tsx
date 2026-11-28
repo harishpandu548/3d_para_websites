@@ -1,7 +1,8 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { DoubleSide, MathUtils, PerspectiveCamera, ShaderMaterial, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
-import { aspectCorrectedFov, clampToFrustum, type FrustumLimits } from '../panorama/frustumBounds'
+import { clampToFrustum, screenAdaptedFov, type FrustumLimits } from '../panorama/frustumBounds'
+import { useMediaQuery } from '../panorama/useMediaQuery'
 import { panels, showroom360Config, viewpoints, type Viewpoint } from './config'
 import { hotspots } from './hotspots'
 import { buildPanelGeometry, VERTICAL_HALF_DEG } from './panelGeometry'
@@ -118,12 +119,9 @@ function CameraControl({ rig }: { rig: Rig }) {
     rig.fov = MathUtils.damp(rig.fov, rig.desiredFov, showroom360Config.damping, dt)
 
     const aspect = size.width / size.height
-    // On phones (portrait, aspect well under 1) the camera's vertical fov alone stops implying a
-    // comfortably wide horizontal view the way it does on a landscape desktop window -- see
-    // aspectCorrectedFov's own comment for the math. Cap it at 2*(VERTICAL_HALF_DEG - margin) = 54deg
-    // so the correction never asks the camera to show more vertical coverage than these photos
-    // actually have (which would expose blank space past their real top/bottom edge).
-    const effectiveFov = aspectCorrectedFov(rig.fov, aspect, 2 * (VERTICAL_HALF_DEG - 3))
+    // Portrait screens show the store ceiling-to-floor (see screenAdaptedFov / config.portraitFov);
+    // landscape is untouched. The clamp below must see the same fov the camera actually uses.
+    const effectiveFov = screenAdaptedFov(rig.fov, aspect, showroom360Config.initialFov, showroom360Config.portraitFov)
     const limits: FrustumLimits = {
       availableHalfYaw: 1e6, // unrestricted -- full 360 loop, no horizontal frustum clamp needed
       availableHalfPitch: VERTICAL_HALF_DEG,
@@ -201,6 +199,8 @@ export function Showroom360Viewer() {
     yaw: showroom360Config.initialYaw, pitch: showroom360Config.initialPitch, fov: showroom360Config.initialFov,
   })
   const [hint, setHint] = useState(true)
+  const compact = useMediaQuery('(max-width: 640px)')
+  const touch = useMediaQuery('(hover: none) and (pointer: coarse)')
 
   const refreshDebug = useCallback(() => {
     const r = rig.current
@@ -320,35 +320,37 @@ export function Showroom360Viewer() {
       letterSpacing: '.08em', textTransform: 'uppercase', pointerEvents: 'none',
     }}>VOID FORM <span style={{ color: '#d9fa42' }}>/ showroom360 test</span></div>
 
-    <nav style={{
-      position: 'absolute', bottom: 60, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 10,
-      background: '#191b14d0', border: '1px solid #46483b', borderRadius: 2, padding: '8px 10px',
+    <nav className="no-scrollbar" style={{
+      position: 'absolute', bottom: compact ? 64 : 60, display: 'flex', gap: compact ? 4 : 10,
+      ...(compact ? { left: 12, right: 12, overflowX: 'auto' } : { left: '50%', transform: 'translateX(-50%)' }),
+      background: '#191b14d0', border: '1px solid #46483b', borderRadius: 2, padding: compact ? '6px' : '8px 10px',
     }}>
       {viewpoints.map(point => (
         <button key={point.id} onClick={() => goTo(point)} style={{
-          background: 'none', border: 'none', color: '#d5d6c9', font: '12px "Space Mono", monospace',
+          background: 'none', border: 'none', color: '#d5d6c9', font: `${compact ? 11 : 12}px "Space Mono", monospace`,
           textTransform: 'uppercase', letterSpacing: '.05em', padding: '4px 9px', cursor: 'pointer',
+          flex: 'none', whiteSpace: compact ? 'nowrap' : undefined,
         }}>{point.name}</button>
       ))}
     </nav>
 
     {hint && <div style={{
-      position: 'absolute', bottom: 108, left: '50%', transform: 'translateX(-50%)', color: '#e0dace',
+      position: 'absolute', bottom: compact ? 116 : 108, left: '50%', transform: 'translateX(-50%)', color: '#e0dace',
       background: '#201c167a', border: '1px solid #ded5bc45', borderRadius: 2, padding: '8px 11px',
-      font: '12px "Space Mono", monospace', pointerEvents: 'none',
-    }}>DRAG TO EXPLORE · SCROLL TO ZOOM · FULL 360°</div>}
+      font: '12px "Space Mono", monospace', pointerEvents: 'none', whiteSpace: 'nowrap',
+    }}>{touch ? 'DRAG TO EXPLORE · FULL 360°' : 'DRAG TO EXPLORE · SCROLL TO ZOOM · FULL 360°'}</div>}
 
     <button onClick={resetView} style={{
-      position: 'absolute', bottom: 18, right: 20, background: '#1c1e17', border: '1px solid #46483b',
+      position: 'absolute', bottom: 18, right: compact ? 12 : 20, background: '#1c1e17', border: '1px solid #46483b',
       color: '#d5d6c9', font: '12px "Space Mono", monospace', textTransform: 'uppercase', padding: '7px 12px', cursor: 'pointer',
     }}>Reset view</button>
 
     <div style={{
-      position: 'absolute', top: 18, right: 20, color: '#8d8a7c', font: '11px "Space Mono", monospace',
-      textAlign: 'right', pointerEvents: 'none', lineHeight: 1.5,
+      position: 'absolute', top: compact ? 40 : 18, ...(compact ? { left: 20 } : { right: 20, textAlign: 'right' }),
+      color: '#8d8a7c', font: '11px "Space Mono", monospace', pointerEvents: 'none', lineHeight: 1.5,
     }}>
-      yaw {debug.yaw}° · pitch {debug.pitch}° · fov {debug.fov}°<br />
-      5 overlapping panels, angular-wedge geometry (no resampling) -- see .analysis-venv/*.py
+      yaw {debug.yaw}° · pitch {debug.pitch}° · fov {debug.fov}°
+      {!compact && <><br />5 overlapping panels, angular-wedge geometry (no resampling) -- see analysis/showroom360/</>}
     </div>
   </div>
 }
